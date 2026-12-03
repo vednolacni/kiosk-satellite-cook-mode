@@ -1288,7 +1288,7 @@ final class Cook implements Ui.Actions {
         double factor = recipe.factor(servings);
         for (Recipe.Ingredient ingredient : recipe.ingredients()) {
             if (text.length() > 0) text.append(". ");
-            text.append(ingredient.line(factor, strings.decimalComma));
+            text.append(ingredient.line(factor, strings.language));
         }
         return text.toString();
     }

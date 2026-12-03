@@ -9,9 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** Everything the views say, in English or Slovenian, with Slovenian's four plural forms, for Tandoor, Norish or Mealie. */
+/** Everything the views say, in English, Slovenian or French, with Slovenian's four plural forms, for Tandoor, Norish or Mealie. */
 final class Strings {
     final Locale locale;
+    final Language language;
+    /** Whether amounts are written 2,5, which is how numbers read, not what a language's plurals or keyboard are. */
     final boolean decimalComma;
     final String today;
     final String tomorrow;
@@ -147,12 +149,44 @@ final class Strings {
         "Zajtrk", "Kosilo", "Večerja", "Prigrizek", "Priloga", "Pijača", "Sladica",
     };
 
+    /**
+     * French, where the API key is a "jeton" for Tandoor and Mealie and a "clé" for Norish, so the words around it are
+     * filled in for each app with their article. "{the key}" and "{The key}" are the key with its article, "{of the key}"
+     * with de, and "{this key}" and "{own key}" with this and its own. A no-break space stands before : ; ? and !.
+     */
+    private static final String[] FRENCH_WORDS = {
+        "Aujourd’hui", "Demain", "Planning des repas", "Rien de prévu aujourd’hui.", "Recettes", "Chercher une recette", "{recent}", "Toutes",
+        "Afficher plus", "Aucune recette trouvée.", "Réessayer", "Saisissez l’adresse du serveur et {the key} dans les réglages du plugin.",
+        "Ingrédients", "{prep}", "Attente", "Commencer à cuisiner", "Reprendre à l’étape %d", "Ouvrir {in app}",
+        "Cette recette n’a pas d’étapes.", "Retour", "Fermer", "Prêt vers %s", "Étape suivante", "Terminer", "Lire", "Pour cette étape",
+        "Bon appétit !", "Noter comme cuisinée {in app}", "Enregistré {in app}.", "Retour au planning", "Terminer la recette",
+        "Minuteurs", "Nouveau minuteur", "Minuteur", "Arrêter", "Pause", "Reprendre", "En pause", "Annuler", "Six minuteurs au plus peuvent tourner en même temps.", "Le temps est écoulé", "En cuisine",
+        "{app} a refusé {the key}. {new key}",
+        "{app} a refusé cette adresse. Utilisez celle avec laquelle vous l’ouvrez dans un navigateur.",
+        "Le serveur de recettes est injoignable.", "Le serveur de recettes a rencontré un problème.", "Cette recette n’est plus disponible.", "Étape", "Chargement…",
+        "Pendant la nuit", "Les quantités indiquées dans le texte valent pour %s.", "« %s » en est à l’étape %d. Changer de recette ?", "Changer", "« %s » en est à l’étape %d. Terminer la recette ?",
+        "{read only}",
+        "Cette adresse ne mène pas à l’API de {app}. Une page de connexion se trouve peut-être devant.",
+        "La tablette ne trouve pas le serveur sous ce nom. Android avant la version 12 ne résout pas les noms en .local : utilisez l’adresse IP.",
+        "La connexion sécurisée a échoué. La tablette ne fait peut-être pas confiance au certificat, ou ne connaît pas sa version de TLS.",
+        "Espace", "Chercher",
+        "Cette recette est privée et n’est pas partagée avec l’utilisateur {of the key}.",
+        "{app} ne répond plus à {this key} pour un moment, car il a reçu trop de requêtes. Donnez à chaque tablette {own key}.",
+        "{app} ne partage que la semaine et le mois en cours du planning des repas.",
+        "{app} a refusé {the key}. Si elle a déjà fonctionné, attendez jusqu’à une heure : Norish 0.25 refuse même une bonne clé après 500 requêtes sans pause d’une heure. Sinon, créez-en une nouvelle sous Settings > User > API keys.",
+        "Effacer", "Moins de portions", "Plus de portions", "Lancer le minuteur %s",
+        "Petit-déjeuner", "Déjeuner", "Dîner", "Collation", "Accompagnement", "Boisson", "Dessert",
+    };
+
     static final Strings ENGLISH = english(Settings.App.TANDOOR);
     static final Strings SLOVENIAN = slovenian(Settings.App.TANDOOR);
+    static final Strings FRENCH = french(Settings.App.TANDOOR);
     private static final Strings ENGLISH_NORISH = english(Settings.App.NORISH);
     private static final Strings SLOVENIAN_NORISH = slovenian(Settings.App.NORISH);
     private static final Strings ENGLISH_MEALIE = english(Settings.App.MEALIE);
     private static final Strings SLOVENIAN_MEALIE = slovenian(Settings.App.MEALIE);
+    private static final Strings FRENCH_NORISH = french(Settings.App.NORISH);
+    private static final Strings FRENCH_MEALIE = french(Settings.App.MEALIE);
 
     private static Strings english(Settings.App app) {
         boolean norish = app == Settings.App.NORISH;
@@ -174,7 +208,7 @@ final class Strings {
         // Norish and Mealie keep prep and cook apart, and both are the work.
         words.put("{prep}", norish || mealie ? "Prep and cook" : "Prep");
         String[] filled = filled(ENGLISH_WORDS, words);
-        return new Strings(Locale.ENGLISH, false, "EEEE, MMMM d", "EEEE, MMM d", filled, slots(app, filled));
+        return new Strings(Locale.ENGLISH, Language.ENGLISH, "EEEE, MMMM d", "EEEE, MMM d", filled, slots(app, filled));
     }
 
     private static Strings slovenian(Settings.App app) {
@@ -195,7 +229,30 @@ final class Strings {
         words.put("{recent}", norish ? "Najnovejši" : mealie ? "Nedavno skuhano" : "Nazadnje odprti");
         words.put("{prep}", norish || mealie ? "Priprava in kuhanje" : "Priprava");
         String[] filled = filled(SLOVENIAN_WORDS, words);
-        return new Strings(new Locale("sl"), true, "EEEE, d. MMMM", "EEEE, d. M.", filled, slots(app, filled));
+        return new Strings(new Locale("sl"), Language.SLOVENIAN, "EEEE, d. MMMM", "EEEE, d. M.", filled, slots(app, filled));
+    }
+
+    private static Strings french(Settings.App app) {
+        boolean norish = app == Settings.App.NORISH;
+        boolean mealie = app == Settings.App.MEALIE;
+        Map<String, String> words = new LinkedHashMap<>();
+        words.put("{read only}", mealie ? "Mealie ne permet pas à l’utilisateur de ce jeton de modifier cette recette, Mealie ne peut donc pas enregistrer le repas."
+            : norish ? "La clé d’API est en lecture seule, Norish ne peut donc pas enregistrer cela." : "Le jeton d’API est en lecture seule, Tandoor ne peut donc pas enregistrer cela.");
+        words.put("{app}", app.title);
+        words.put("{in app}", "dans " + app.title);
+        words.put("{The key}", norish ? "La clé d’API" : "Le jeton d’API");
+        words.put("{the key}", norish ? "la clé d’API" : "le jeton d’API");
+        words.put("{of the key}", norish ? "de la clé d’API" : "du jeton d’API");
+        words.put("{this key}", norish ? "cette clé d’API" : "ce jeton d’API");
+        words.put("{own key}", norish ? "sa propre clé" : "son propre jeton");
+        // Norish and Mealie do not all speak French, so their menus keep the English names, as in Slovenian.
+        words.put("{new key}", norish ? "Créez-en une nouvelle sous Settings > User > API keys." : mealie ? "Créez-en un nouveau sous votre profil > API Tokens."
+            : "Créez-en un nouveau sous Paramètres > API.");
+        // Mealie's recent is what was cooked last, which it records for each household.
+        words.put("{recent}", norish ? "Les plus récentes" : mealie ? "Cuisinées récemment" : "Ouvertes récemment");
+        words.put("{prep}", norish || mealie ? "Préparation et cuisson" : "Préparation");
+        String[] filled = filled(FRENCH_WORDS, words);
+        return new Strings(Locale.FRENCH, Language.FRENCH, "EEEE d MMMM", "EEEE d MMM", filled, slots(app, filled));
     }
 
     /**
@@ -222,9 +279,10 @@ final class Strings {
         return out;
     }
 
-    private Strings(Locale locale, boolean decimalComma, String longDate, String shortDate, String[] words, Map<String, String> slots) {
+    private Strings(Locale locale, Language language, String longDate, String shortDate, String[] words, Map<String, String> slots) {
         this.locale = locale;
-        this.decimalComma = decimalComma;
+        this.language = language;
+        this.decimalComma = language.decimalComma;
         this.longDate = DateTimeFormatter.ofPattern(longDate, locale);
         this.shortDate = DateTimeFormatter.ofPattern(shortDate, locale);
         this.slots = slots;
@@ -301,10 +359,11 @@ final class Strings {
 
     /** The Language setting's choice, for the recipe app. Auto follows the device. */
     static Strings of(String language, Settings.App app) {
-        boolean slovenian = "Slovenščina".equals(language) || (!"English".equals(language) && "sl".equals(Locale.getDefault().getLanguage()));
-        if (app == Settings.App.NORISH) return slovenian ? SLOVENIAN_NORISH : ENGLISH_NORISH;
-        if (app == Settings.App.MEALIE) return slovenian ? SLOVENIAN_MEALIE : ENGLISH_MEALIE;
-        return slovenian ? SLOVENIAN : ENGLISH;
+        switch (Language.of(language, Locale.getDefault().getLanguage())) {
+            case SLOVENIAN: return app == Settings.App.NORISH ? SLOVENIAN_NORISH : app == Settings.App.MEALIE ? SLOVENIAN_MEALIE : SLOVENIAN;
+            case FRENCH: return app == Settings.App.NORISH ? FRENCH_NORISH : app == Settings.App.MEALIE ? FRENCH_MEALIE : FRENCH;
+            default: return app == Settings.App.NORISH ? ENGLISH_NORISH : app == Settings.App.MEALIE ? ENGLISH_MEALIE : ENGLISH;
+        }
     }
 
     /** A meal's slot as this language says it. Norish's four and Mealie's seven are named, and anything else stays as it is. */
@@ -341,30 +400,18 @@ final class Strings {
         return minutes / 60 + " h" + (rest == 0 ? "" : " " + rest + " min");
     }
 
-    /** "4 servings" or, in Slovenian, 1 porcija, 2 porciji, 3 porcije, 5 porcij. A recipe's own word replaces it. */
+    /** "4 servings" or, in Slovenian, 1 porcija, 2 porciji, 3 porcije, 5 porcij, and in French 1,5 portion. A recipe's own word replaces it. */
     String servings(double count, String own) {
         String number = Amounts.format(count, decimalComma);
         if (number.isEmpty()) number = "0";
         if (own != null && !own.isEmpty()) return number + " " + own;
-        boolean whole = count == Math.rint(count);
-        long n = Math.round(count);
-        if (decimalComma) {
-            long hundred = Math.abs(n) % 100;
-            String word;
-            if (!whole) word = "porcije";
-            else if (hundred == 1) word = "porcija";
-            else if (hundred == 2) word = "porciji";
-            else if (hundred == 3 || hundred == 4) word = "porcije";
-            else word = "porcij";
-            return number + " " + word;
-        }
-        return number + (whole && n == 1 ? " serving" : " servings");
+        return number + " " + language.servingsWord(count);
     }
 
     /** The same after "for": in Slovenian, 1 porcijo. */
     String servingsFor(double count, String own) {
         String text = servings(count, own);
-        return text.endsWith(" porcija") ? text.substring(0, text.length() - 1) + "o" : text;
+        return language == Language.SLOVENIAN && text.endsWith(" porcija") ? text.substring(0, text.length() - 1) + "o" : text;
     }
 
     private String capitalized(String text) {

@@ -141,7 +141,7 @@ final class IngredientList {
 
     /** "800 g" with the unit in its own color, or all in the text's color when unit is 0, as for a ticked line. */
     private static CharSequence measure(Recipe.Ingredient ingredient, Model model, int unit) {
-        String measure = ingredient.measure(model.factor, model.strings.decimalComma);
+        String measure = ingredient.measure(model.factor, model.strings.language);
         String amount = ingredient.amountText(model.factor, model.strings.decimalComma);
         // A measure with no number, such as a pinch, is all unit.
         int from = amount.isEmpty() ? 0 : measure.startsWith(amount + " ") ? amount.length() + 1 : measure.length();

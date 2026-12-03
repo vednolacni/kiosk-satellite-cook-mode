@@ -241,26 +241,26 @@ public final class TextTest {
         assert "0.02".equals(Amounts.format(0.02)) && "0.016".equals(Amounts.format(0.015625)) && "0,01".equals(Amounts.format(0.01, true)) : Amounts.format(0.015625);
 
         // A line with no food says what it has, and never two amounts.
-        assert "Sol in poper".equals(new Recipe.Ingredient(false, Double.NaN, "", "", "", "", "Sol in poper", "").line(1, false));
-        assert "400 g presejana".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "presejana", "").line(2, false));
-        assert "400 g moke".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "", "200 g moke").line(2, false));
-        assert "400 g moka".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "", "moka").line(2, false));
-        assert "4 žlici sladkorja".equals(new Recipe.Ingredient(false, 2, "žlica", "žlici", "", "", "", "2 žlici sladkorja").line(2, false));
-        assert "3 cups flour".equals(new Recipe.Ingredient(false, 1.5, "cup", "cups", "", "", "", "1½ cups flour").line(2, false));
-        assert "sol po okusu".equals(new Recipe.Ingredient(false, Double.NaN, "", "", "", "", "", "sol po okusu").line(1, false));
+        assert "Sol in poper".equals(new Recipe.Ingredient(false, Double.NaN, "", "", "", "", "Sol in poper", "").line(1, Language.ENGLISH));
+        assert "400 g presejana".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "presejana", "").line(2, Language.ENGLISH));
+        assert "400 g moke".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "", "200 g moke").line(2, Language.ENGLISH));
+        assert "400 g moka".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "", "moka").line(2, Language.ENGLISH));
+        assert "4 žlici sladkorja".equals(new Recipe.Ingredient(false, 2, "žlica", "žlici", "", "", "", "2 žlici sladkorja").line(2, Language.ENGLISH));
+        assert "3 cups flour".equals(new Recipe.Ingredient(false, 1.5, "cup", "cups", "", "", "", "1½ cups flour").line(2, Language.ENGLISH));
+        assert "sol po okusu".equals(new Recipe.Ingredient(false, Double.NaN, "", "", "", "", "", "sol po okusu").line(1, Language.ENGLISH));
         // However the line says its amount, it says one, and that one scales.
-        assert "4 žlice sladkorja".equals(new Recipe.Ingredient(false, 2, "žlica", "žlice", "", "", "", "2 do 3 žlice sladkorja").line(2, false));
-        assert "2 žlice sladkorja".equals(new Recipe.Ingredient(false, 2, "žlica", "žlice", "", "", "", "2 žlici sladkorja").line(1, false));
-        assert "10 žlice sladkorja".equals(new Recipe.Ingredient(false, 5, "žlica", "žlice", "", "", "", "5 žlic sladkorja").line(2, false));
-        assert "400 g moke".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "", "ca. 200 g moke").line(2, false));
-        assert "2 cups flour".equals(new Recipe.Ingredient(false, 1, "cup", "cups", "", "", "", "1–2 cups flour").line(2, false));
-        assert "3 cups flour".equals(new Recipe.Ingredient(false, 1.5, "cup", "cups", "", "", "", "1 and 1/2 cups flour").line(2, false));
-        assert "1 skodelica moke".equals(new Recipe.Ingredient(false, 0.5, "skodelica", "", "", "", "", "pol skodelice moke").line(2, false));
-        assert "4 žl sladkorja".equals(new Recipe.Ingredient(false, 2, "žl", "", "", "", "", "2 žl. sladkorja").line(2, false));
-        assert "400 g presejane moke".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "", "200 g, presejane moke").line(2, false));
-        assert "4 (200 g) jogurta".equals(new Recipe.Ingredient(false, 2, "", "", "", "", "", "2 (200 g) jogurta").line(2, false));
-        assert "2 cups (240 ml) milk".equals(new Recipe.Ingredient(false, 1, "cup", "cups", "", "", "", "1 cup (240 ml) milk").line(2, false));
-        assert "po okusu".equals(new Recipe.Ingredient(false, Double.NaN, "", "", "", "", "po okusu", "sol po okusu").line(1, false));
+        assert "4 žlice sladkorja".equals(new Recipe.Ingredient(false, 2, "žlica", "žlice", "", "", "", "2 do 3 žlice sladkorja").line(2, Language.ENGLISH));
+        assert "2 žlice sladkorja".equals(new Recipe.Ingredient(false, 2, "žlica", "žlice", "", "", "", "2 žlici sladkorja").line(1, Language.ENGLISH));
+        assert "10 žlice sladkorja".equals(new Recipe.Ingredient(false, 5, "žlica", "žlice", "", "", "", "5 žlic sladkorja").line(2, Language.ENGLISH));
+        assert "400 g moke".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "", "ca. 200 g moke").line(2, Language.ENGLISH));
+        assert "2 cups flour".equals(new Recipe.Ingredient(false, 1, "cup", "cups", "", "", "", "1–2 cups flour").line(2, Language.ENGLISH));
+        assert "3 cups flour".equals(new Recipe.Ingredient(false, 1.5, "cup", "cups", "", "", "", "1 and 1/2 cups flour").line(2, Language.ENGLISH));
+        assert "1 skodelica moke".equals(new Recipe.Ingredient(false, 0.5, "skodelica", "", "", "", "", "pol skodelice moke").line(2, Language.ENGLISH));
+        assert "4 žl sladkorja".equals(new Recipe.Ingredient(false, 2, "žl", "", "", "", "", "2 žl. sladkorja").line(2, Language.ENGLISH));
+        assert "400 g presejane moke".equals(new Recipe.Ingredient(false, 200, "g", "", "", "", "", "200 g, presejane moke").line(2, Language.ENGLISH));
+        assert "4 (200 g) jogurta".equals(new Recipe.Ingredient(false, 2, "", "", "", "", "", "2 (200 g) jogurta").line(2, Language.ENGLISH));
+        assert "2 cups (240 ml) milk".equals(new Recipe.Ingredient(false, 1, "cup", "cups", "", "", "", "1 cup (240 ml) milk").line(2, Language.ENGLISH));
+        assert "po okusu".equals(new Recipe.Ingredient(false, Double.NaN, "", "", "", "", "po okusu", "sol po okusu").line(1, Language.ENGLISH));
     }
 
     static void durations() {

@@ -581,7 +581,7 @@ public final class CookTest {
         net.runAll();
         assert ui.model.recipe != null && ui.model.servings == 2 && ui.model.factor == 0.5 && !ui.model.recipeLoading;
         assert source.calls.contains("recipe 7") && source.calls.contains("viewed 7");
-        assert ui.model.ingredients.size() == 2 && "100 g flour, sifted".equals(ui.model.ingredients.get(0).line(ui.model.factor, false));
+        assert ui.model.ingredients.size() == 2 && "100 g flour, sifted".equals(ui.model.ingredients.get(0).line(ui.model.factor, Language.ENGLISH));
         assert ui.model.resumeAt == 0 && ui.model.pageCount == 2;
 
         // The same recipe planned for another meal at other servings takes those while it is only looked at, with no new read.

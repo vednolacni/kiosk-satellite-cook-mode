@@ -28,7 +28,7 @@ Tandoor Recipes, Norish and Mealie are supported. KitchenOwl and Grocy fit the s
 - **Finish.** After the last step it can add the meal to Tandoor's cook log, or make today the recipe's last made day in Mealie. Norish keeps none.
 - **It remembers.** Closing the panel keeps your place. Opening it again returns to the same step, until you end cooking. Closing the last page ends cooking, because the meal is ready. The step also survives a restart of the kiosk, unless it stays off for about 12 hours. The timers survive however long it stays off. A timer that ended less than half an hour ago rings when the kiosk comes back, and the plugin's page mentions an older one.
 
-English and Slovenian, including Slovenian's four plural forms and decimal commas.
+English, Slovenian and French, including Slovenian's four plural forms and the decimal commas of both.
 
 <details>
 <summary><b>More screenshots</b></summary>
@@ -77,7 +77,7 @@ Each [release](https://github.com/vednolacni/kiosk-satellite-cook-mode/releases/
 | | Split long steps | Shows each paragraph of a long step as a step of its own. |
 | | Swipe to change steps | Turn off if a splashing hand keeps changing the step. |
 | | Record the meal in Tandoor or Mealie | Ask, Always or Never. Tandoor adds the meal to its cook log, and Never also keeps opened recipes out of its recently viewed list. Mealie makes today the recipe's last made day. Not with Norish, which keeps none. |
-| | Language | Auto, English or Slovenščina. |
+| | Language | Auto, English, Slovenščina or Français. |
 | | Look | Kiosk Satellite, or Warm kitchen for a cream or deep brown ground and a herb green, after Norish's look. The timer card over the dashboard keeps the kiosk's colors. |
 | Timers | Timer sound | Alarm tone, Beeps or Silent. A tablet with no alarm tone beeps. |
 | | Sound stream | Which of the tablet's volumes it follows, Alarm or Media. |

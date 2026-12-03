@@ -353,7 +353,7 @@ final class StepScreen implements Screen {
         if (model.ownTimer != null) chips.addView(timerChip(model.ownTimer));
         for (Recipe.Ingredient ingredient : model.stepIngredients) {
             if (ingredient.header) continue;
-            TextView view = parts.text(ingredient.line(model.factor, model.strings.decimalComma), Math.max(15, Math.min(24, model.textSize * 0.6f)), 500, "onSurface", 1);
+            TextView view = parts.text(ingredient.line(model.factor, model.strings.language), Math.max(15, Math.min(24, model.textSize * 0.6f)), 500, "onSurface", 1);
             view.setPadding(parts.px(14), parts.px(8), parts.px(14), parts.px(8));
             view.setMinHeight(parts.px(40));
             view.setGravity(Gravity.CENTER_VERTICAL);

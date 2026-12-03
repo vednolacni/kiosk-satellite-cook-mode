@@ -249,19 +249,19 @@ public final class NorishTest {
         List<String> english = new ArrayList<>();
         List<String> slovenian = new ArrayList<>();
         for (Recipe.Ingredient ingredient : list) {
-            english.add(ingredient.line(1, false));
-            slovenian.add(ingredient.line(1, true));
+            english.add(ingredient.line(1, Language.ENGLISH));
+            slovenian.add(ingredient.line(1, Language.SLOVENIAN));
         }
         assert english.equals(Arrays.asList("Enolončnica", "500 g kislo zelje, oprano", "2 tbsp mast ali olje", "⅓ tsp mleta kumina", "sol, to taste", "3 cloves česen",
             "1 žlička sladkor", "voda", "poper, pinch", "cimet, ščepec")) : english;
         assert slovenian.equals(Arrays.asList("Enolončnica", "500 g kislo zelje, oprano", "2 žlici mast ali olje", "⅓ žličke mleta kumina", "sol, po okusu", "3 stroki česen",
             "1 žlička sladkor", "voda", "poper, ščepec", "cimet, ščepec")) : slovenian;
         // A measure without a number still says what it is, in the measure's place.
-        assert "ščepec".equals(list.get(8).measure(1, true)) && "pinch".equals(list.get(8).measure(2, false)) && "".equals(list.get(9).measure(1, true));
-        assert list.get(0).header && !list.get(4).hasAmount() && "po okusu".equals(list.get(4).measure(1, true)) && "".equals(list.get(7).measure(1, true));
+        assert "ščepec".equals(list.get(8).measure(1, Language.SLOVENIAN)) && "pinch".equals(list.get(8).measure(2, Language.ENGLISH)) && "".equals(list.get(9).measure(1, Language.SLOVENIAN));
+        assert list.get(0).header && !list.get(4).hasAmount() && "po okusu".equals(list.get(4).measure(1, Language.SLOVENIAN)) && "".equals(list.get(7).measure(1, Language.SLOVENIAN));
         // Rescaled, Slovenian counts again.
-        assert "1 žlica".equals(list.get(2).measure(0.5, true)) && "1½ stroka".equals(list.get(5).measure(0.5, true)) && "0,17 žličke".equals(list.get(3).measure(0.5, true));
-        assert "5 žlic".equals(list.get(2).measure(2.5, true)) && "1 strok".equals(list.get(5).measure(1.0 / 3, true)) && "½ tbsp".equals(list.get(2).measure(0.25, false));
+        assert "1 žlica".equals(list.get(2).measure(0.5, Language.SLOVENIAN)) && "1½ stroka".equals(list.get(5).measure(0.5, Language.SLOVENIAN)) && "0,17 žličke".equals(list.get(3).measure(0.5, Language.SLOVENIAN));
+        assert "5 žlic".equals(list.get(2).measure(2.5, Language.SLOVENIAN)) && "1 strok".equals(list.get(5).measure(1.0 / 3, Language.SLOVENIAN)) && "½ tbsp".equals(list.get(2).measure(0.25, Language.ENGLISH));
         assert recipe.steps.size() == 4 : recipe.steps.size();
         Recipe.Step boil = recipe.steps.get(0);
         assert "Priprava".equals(boil.title) && boil.format == Recipe.Format.MARKDOWN && boil.seconds == 0;
@@ -270,21 +270,21 @@ public final class NorishTest {
         assert boil.ingredients.size() == 1 && boil.ingredients.get(0) == list.get(1);
         Recipe.Step fry = recipe.steps.get(1);
         assert "Priprava".equals(fry.title) && "Na polovici masti prepraži kumino, vse združi in soli po okusu. Zraven ponudi Domači kruh.".equals(Instructions.render(fry, 1, false));
-        assert fry.ingredients.size() == 3 && "1 tbsp mast ali olje".equals(fry.ingredients.get(0).line(1, false)) && fry.ingredients.get(1) == list.get(3);
-        assert "1 žlica mast ali olje".equals(fry.ingredients.get(0).line(1, true)) && "½ žlice mast ali olje".equals(fry.ingredients.get(0).line(0.5, true));
+        assert fry.ingredients.size() == 3 && "1 tbsp mast ali olje".equals(fry.ingredients.get(0).line(1, Language.ENGLISH)) && fry.ingredients.get(1) == list.get(3);
+        assert "1 žlica mast ali olje".equals(fry.ingredients.get(0).line(1, Language.SLOVENIAN)) && "½ žlice mast ali olje".equals(fry.ingredients.get(0).line(0.5, Language.SLOVENIAN));
         Recipe.Step sauce = recipe.steps.get(2);
         assert "Omaka".equals(sauce.title) && "Preostalo mast zmešaj z moko.".equals(Instructions.render(sauce, 1, false)) && sauce.ingredients.size() == 1;
         Recipe.Step serve = recipe.steps.get(3);
-        assert "Omaka".equals(serve.title) && serve.ingredients.size() == 1 && "sol, po okusu".equals(serve.ingredients.get(0).line(1, true));
+        assert "Omaka".equals(serve.title) && serve.ingredients.size() == 1 && "sol, po okusu".equals(serve.ingredients.get(0).line(1, Language.SLOVENIAN));
         // Salt that two steps name is ticked off in each apart, and apart from the list.
         Recipe.Ingredient early = fry.ingredients.get(2);
         Recipe.Ingredient late = serve.ingredients.get(0);
-        assert early != late && early != list.get(4) && late != list.get(4) && "sol, po okusu".equals(early.line(1, true));
+        assert early != late && early != list.get(4) && late != list.get(4) && "sol, po okusu".equals(early.line(1, Language.SLOVENIAN));
 
         // The same recipe in US measures: its own lines, its own steps, and each step's lines from them.
         Recipe us = norish.recipe(US);
         List<String> usLines = new ArrayList<>();
-        for (Recipe.Ingredient ingredient : us.ingredients()) usLines.add(ingredient.line(1, false));
+        for (Recipe.Ingredient ingredient : us.ingredients()) usLines.add(ingredient.line(1, Language.ENGLISH));
         assert usLines.equals(Collections.singletonList("1.1 lb kislo zelje, oprano")) : usLines;
         assert us.steps.size() == 1 && "Cabbage and beans cook apart.".equals(Instructions.render(us.steps.get(0), 1, false)) && us.steps.get(0).ingredients.get(0) == us.ingredients().get(0);
 
@@ -352,7 +352,7 @@ public final class NorishTest {
         // Its recipes still carry one picture of their own.
         Recipe recipe = old.recipe(JOTA);
         assert (server + "/old/recipes/" + JOTA + "/staro.jpg").equals(recipe.image) && recipe.steps.size() == 1 && recipe.ingredients().size() == 1;
-        assert "2 cups moka".equals(recipe.ingredients().get(0).line(1, false)) && recipe.workingMinutes == 45 && recipe.waitingMinutes == 0;
+        assert "2 cups moka".equals(recipe.ingredients().get(0).line(1, Language.ENGLISH)) && recipe.workingMinutes == 45 && recipe.waitingMinutes == 0;
 
         // 0.25 refuses a key past its 500 requests an hour as if it were wrong. One that has worked waits an hour.
         long[] now = {0};
@@ -565,13 +565,13 @@ public final class NorishTest {
         for (int i = 0; i < shown.length; i++) assert Units.slovenianForm(shown[i]) == forms[i] : shown[i];
         assert Units.count() == 68;
         assert "tablespoon".equals(Units.key(" Tablespoon ")) && "".equals(Units.key("žlica")) && "".equals(Units.key(null));
-        assert "3 žlice".equals(new Recipe.Ingredient(false, 3, "tbsp", "", "moka", "", "", "moka", "tablespoon").measure(1, true));
-        assert "1 cup".equals(new Recipe.Ingredient(false, 1, "cup", "", "moka", "", "", "moka", "cup").measure(1, false));
-        assert "2 cups".equals(new Recipe.Ingredient(false, 1, "cup", "", "moka", "", "", "moka", "cup").measure(2, false));
-        assert "¾ cup".equals(new Recipe.Ingredient(false, 0.75, "cup", "", "moka", "", "", "moka", "cup").measure(1, false));
+        assert "3 žlice".equals(new Recipe.Ingredient(false, 3, "tbsp", "", "moka", "", "", "moka", "tablespoon").measure(1, Language.SLOVENIAN));
+        assert "1 cup".equals(new Recipe.Ingredient(false, 1, "cup", "", "moka", "", "", "moka", "cup").measure(1, Language.ENGLISH));
+        assert "2 cups".equals(new Recipe.Ingredient(false, 1, "cup", "", "moka", "", "", "moka", "cup").measure(2, Language.ENGLISH));
+        assert "¾ cup".equals(new Recipe.Ingredient(false, 0.75, "cup", "", "moka", "", "", "moka", "cup").measure(1, Language.ENGLISH));
         // English goes by the amount as written: 1.0005 is "1 cup".
-        assert "1 cup".equals(new Recipe.Ingredient(false, 0.667, "cup", "", "mleko", "", "", "mleko", "cup").measure(1.5, false));
-        assert "1½ cups".equals(new Recipe.Ingredient(false, 1.5, "cup", "", "mleko", "", "", "mleko", "cup").measure(1, false));
+        assert "1 cup".equals(new Recipe.Ingredient(false, 0.667, "cup", "", "mleko", "", "", "mleko", "cup").measure(1.5, Language.ENGLISH));
+        assert "1½ cups".equals(new Recipe.Ingredient(false, 1.5, "cup", "", "mleko", "", "", "mleko", "cup").measure(1, Language.ENGLISH));
     }
 
     static void saved() {
