@@ -114,7 +114,8 @@
       "options": [
         "Auto",
         "English",
-        "Slovenščina"
+        "Slovenščina",
+        "Français"
       ],
       "group": "Cooking",
       "description": "Auto follows the device language."

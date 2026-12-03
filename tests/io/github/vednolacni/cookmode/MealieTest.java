@@ -295,15 +295,15 @@ public final class MealieTest {
             assert "https://example.org/golaz".equals(recipe.sourceUrl);
             List<Recipe.Ingredient> list = recipe.ingredients();
             List<String> lines = new ArrayList<>();
-            for (Recipe.Ingredient ingredient : list) lines.add(ingredient.line(1, false));
+            for (Recipe.Ingredient ingredient : list) lines.add(ingredient.line(1, Language.ENGLISH));
             assert lines.equals(Arrays.asList("Meso", "800 g goveje meso, na kocke", "3 čebule", "1 tablespoon paprika", "sol in poper po okusu", "kumina, pinch",
                 "Za postrežbo", "1 Polenta", "2 7-spice blend", "3 cl. česen")) : lines;
             // Plurals only for more than one, as Mealie writes them, a food's only by itself, and a decimal comma and
             // fractions of the plugin's own. A unit with only a plural abbreviation keeps it.
-            assert "2 tablespoons paprika".equals(list.get(3).line(2, false)) && "½ tablespoon paprika".equals(list.get(3).line(0.5, false)) : list.get(3).line(0.5, false);
-            assert "1 čebula".equals(list.get(2).line(1.0 / 3, true)) && "1200 g goveje meso, na kocke".equals(list.get(1).line(1.5, true)) && "1½ čebule".equals(list.get(2).line(0.5, true));
-            assert "1 clove česen".equals(list.get(9).line(1.0 / 3, false)) && "4½ 7-spice blend".equals(list.get(8).line(2.25, true));
-            assert list.get(0).header && list.get(6).header && !list.get(4).hasAmount() && "".equals(list.get(5).measure(1, false)) && list.get(8).hasAmount();
+            assert "2 tablespoons paprika".equals(list.get(3).line(2, Language.ENGLISH)) && "½ tablespoon paprika".equals(list.get(3).line(0.5, Language.ENGLISH)) : list.get(3).line(0.5, Language.ENGLISH);
+            assert "1 čebula".equals(list.get(2).line(1.0 / 3, Language.SLOVENIAN)) && "1200 g goveje meso, na kocke".equals(list.get(1).line(1.5, Language.SLOVENIAN)) && "1½ čebule".equals(list.get(2).line(0.5, Language.SLOVENIAN));
+            assert "1 clove česen".equals(list.get(9).line(1.0 / 3, Language.ENGLISH)) && "4½ 7-spice blend".equals(list.get(8).line(2.25, Language.SLOVENIAN));
+            assert list.get(0).header && list.get(6).header && !list.get(4).hasAmount() && "".equals(list.get(5).measure(1, Language.ENGLISH)) && list.get(8).hasAmount();
             assert recipe.steps.size() == 5 : recipe.steps.size();
             Recipe.Step brown = recipe.steps.get(0);
             assert "Priprava".equals(brown.title) && brown.format == Recipe.Format.MARKDOWN && "Meso popeci na masti.".equals(Instructions.render(brown, 1, false));
@@ -318,7 +318,7 @@ public final class MealieTest {
             // Salt that two steps name is ticked off in each apart, and apart from the list.
             Recipe.Ingredient early = add.ingredients.get(2);
             Recipe.Ingredient late = stew.ingredients.get(0);
-            assert early != late && early != list.get(4) && late != list.get(4) && "sol in poper po okusu".equals(late.line(1, false));
+            assert early != late && early != list.get(4) && late != list.get(4) && "sol in poper po okusu".equals(late.line(1, Language.ENGLISH));
             Recipe.Step serve = recipe.steps.get(3);
             assert "Kuhanje".equals(serve.title) && serve.ingredients.size() == 1 && serve.ingredients.get(0) == list.get(7);
             // A step with only its summary says that.
@@ -336,7 +336,7 @@ public final class MealieTest {
             assert ricet.workingMinutes == 15 && ricet.waitingMinutes == 30 && ricet.steps.size() == 1 && ricet.steps.get(0).ingredients.isEmpty();
             // No servings and no yield: one, which is what Mealie scales by.
             Recipe pancakes = mealie.recipe(PALACINKE);
-            assert pancakes.servings == 1 && "".equals(pancakes.servingsText) && "4 jajca".equals(pancakes.ingredients().get(0).line(pancakes.factor(2), true));
+            assert pancakes.servings == 1 && "".equals(pancakes.servingsText) && "4 jajca".equals(pancakes.ingredients().get(0).line(pancakes.factor(2), Language.SLOVENIAN));
             // Nothing to tell when one is opened.
             int before = requests.size();
             mealie.viewed(GOLAZ);
@@ -349,7 +349,7 @@ public final class MealieTest {
         // Lines kept as text only, before 3.1: each shows as written, and none scales.
         Recipe juha = mealie.recipe(JUHA);
         List<String> lines = new ArrayList<>();
-        for (Recipe.Ingredient ingredient : juha.ingredients()) lines.add(ingredient.line(2, true));
+        for (Recipe.Ingredient ingredient : juha.ingredients()) lines.add(ingredient.line(2, Language.SLOVENIAN));
         assert lines.equals(Arrays.asList("Juha", "2 korenja", "1 l vode")) : lines;
         assert !juha.ingredients().get(1).hasAmount() && juha.servings == 4 && juha.steps.size() == 1;
         Recipe golaz = mealie.recipe(GOLAZ);

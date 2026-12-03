@@ -21,14 +21,14 @@ Tandoor Recipes, Norish and Mealie are supported. KitchenOwl and Grocy fit the s
 - **A recipe before you start.** Its photo, times, ingredients to tick off, and servings that rescale every amount, including the amounts inside the steps. Chips warn of what is worth planning around: an overnight rest, a long wait, the oven's temperature.
 - **One big step at a time.** The text grows to fill the screen for a short step and shrinks for a long one, within the size you choose, with the steps around it fading away. Swipe in any direction or press Next. Long imported steps split into paragraphs. Each step shows its own ingredients, and the whole list can stay open beside it.
 - **Honest amounts.** The amounts the recipe app knows scale: Tandoor's, also inside the steps, Norish's ingredient list with each step's share of it, and Mealie's ingredient list with the lines each step names. A number simply typed into a step stays as written, so with changed servings the step says for how many servings its words were written.
-- **Timers from the recipe's own words.** "Simmer for 10–15 minutes" shows the duration as a chip in the sentence: tap it and the timer runs. Several run at once, with pause, plus and minus one minute and an alarm that a touch anywhere stops. They keep running when you leave the recipe or close the panel, when a small card shows them over the dashboard and the screensaver. A black screensaver turns the screen off, so there the card shows only once a timer rings.
+- **Timers from the recipe's own words.** "Simmer for 10–15 minutes" shows the duration as a chip in the sentence: tap it and the timer runs. English, Slovenian, German and French durations are read whatever language you choose, and anything unclear, such as a time of day, stays plain text. Several run at once, with pause, plus and minus one minute and an alarm that a touch anywhere stops. They keep running when you leave the recipe or close the panel, when a small card shows them over the dashboard and the screensaver. A black screensaver turns the screen off, so there the card shows only once a timer rings.
 - **Read aloud.** The tablet's own voice, or Home Assistant's through the kiosk's announcements, which is how a kiosk gets a Slovenian voice, with no card over the step. Each step can read itself.
 - **A screen that stays on.** The screensaver holds back while a recipe is up, until nobody has touched the tablet for as long as you choose, so a forgotten recipe does not keep it on all night.
 - **Hands-free.** Next step, Previous step, Read step, Start the step's timer, One more minute and Stop the alarm are plugin actions for claps, corner taps and Show fingers. A ringing timer takes the first such command and only goes quiet, so a false clap cannot wipe what ended. The next one clears it. One more minute is the exception: it starts the timer again for a minute.
 - **Finish.** After the last step it can add the meal to Tandoor's cook log, or make today the recipe's last made day in Mealie. Norish keeps none.
 - **It remembers.** Closing the panel keeps your place. Opening it again returns to the same step, until you end cooking. Closing the last page ends cooking, because the meal is ready. The step also survives a restart of the kiosk, unless it stays off for about 12 hours. The timers survive however long it stays off. A timer that ended less than half an hour ago rings when the kiosk comes back, and the plugin's page mentions an older one.
 
-English and Slovenian, including Slovenian's four plural forms and decimal commas.
+English, Slovenian and French, including Slovenian's four plural forms and the decimal commas of both.
 
 <details>
 <summary><b>More screenshots</b></summary>
@@ -77,7 +77,7 @@ Each [release](https://github.com/vednolacni/kiosk-satellite-cook-mode/releases/
 | | Split long steps | Shows each paragraph of a long step as a step of its own. |
 | | Swipe to change steps | Turn off if a splashing hand keeps changing the step. |
 | | Record the meal in Tandoor or Mealie | Ask, Always or Never. Tandoor adds the meal to its cook log, and Never also keeps opened recipes out of its recently viewed list. Mealie makes today the recipe's last made day. Not with Norish, which keeps none. |
-| | Language | Auto, English or Slovenščina. |
+| | Language | Auto, English, Slovenščina or Français. |
 | | Look | Kiosk Satellite, or Warm kitchen for a cream or deep brown ground and a herb green, after Norish's look. The timer card over the dashboard keeps the kiosk's colors. |
 | Timers | Timer sound | Alarm tone, Beeps or Silent. A tablet with no alarm tone beeps. |
 | | Sound stream | Which of the tablet's volumes it follows, Alarm or Media. |

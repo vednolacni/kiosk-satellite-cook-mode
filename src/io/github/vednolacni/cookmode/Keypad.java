@@ -20,16 +20,6 @@ final class Keypad {
         void search();
     }
 
-    private static final String[][] QWERTZ = {
-        {"Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Š"},
-        {"A", "S", "D", "F", "G", "H", "J", "K", "L", "Č", "Ž"},
-        {"Y", "X", "C", "V", "B", "N", "M"},
-    };
-    private static final String[][] QWERTY = {
-        {"Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "Š"},
-        {"A", "S", "D", "F", "G", "H", "J", "K", "L", "Č", "Ž"},
-        {"Z", "X", "C", "V", "B", "N", "M"},
-    };
     private static final int GAP_DP = 4;
 
     private final Parts parts;
@@ -44,15 +34,15 @@ final class Keypad {
         view = parts.column();
         view.setPadding(0, parts.px(GAP_DP), 0, parts.px(GAP_DP));
         view.setVisibility(View.GONE);
-        String[][] rows = strings.decimalComma ? QWERTZ : QWERTY;
+        String[][] rows = strings.language.keyboard();
         view.addView(letters(rows[0]), rowAt());
         view.addView(letters(rows[1]), rowAt());
         LinearLayout third = letters(rows[2]);
         ImageView erase = parts.iconButton("mdi:backspace-outline", strings.erase, "onSurface", keyHeightDp, () -> {});
         erase.setBackground(parts.ripple(parts.theme().color("surfaceContainerHighest"), parts.theme().radiusControl()));
         parts.repeating(erase, keys::erase);
-        // The last letters and the erase key fill the row like the eleven above them.
-        third.addView(erase, keyAt(4, true));
+        // The last letters and the erase key fill the row like the ones above them.
+        third.addView(erase, keyAt(rows[0].length - rows[2].length, true));
         view.addView(third, rowAt());
         LinearLayout last = parts.row();
         last.addView(word(strings.close, false, keys::close), keyAt(3, false));

@@ -36,15 +36,15 @@ final class Hints {
      * three digits the letter counts only in capitals.
      */
     static final Pattern TEMPERATURE = Pattern.compile(
-        "(?<![\\p{L}\\p{N}.,])([0-9]{1,3})(?:(?:[ \\t]*[-–/][ \\t]*|[ \\t]+(?:do|to|bis)[ \\t]+)([0-9]{2,3}))?[ \\t]*"
-            + "(°[ \\t]*" + SCALE + "?|(?:stopinj\\p{L}*|degrees?|grad\\p{L}*)(?:[ \\t]+" + SCALE + ")?"
+        "(?<![\\p{L}\\p{N}.,])([0-9]{1,3})(?:(?:[ \\t]*[-–/][ \\t]*|[ \\t]+(?:do|to|bis|à)[ \\t]+)([0-9]{2,3}))?[ \\t]*"
+            + "(°[ \\t]*" + SCALE + "?|(?:stopinj\\p{L}*|degrees?|degrés?|grad\\p{L}*)(?:[ \\t]+" + SCALE + ")?"
             + "|(?<=[0-9]{3}[ \\t]{0,4})[CF](?!\\p{L})|(?<=[0-9]{2}[ \\t]{0,4})(?-i:[CF])(?!\\p{L})|(?<=[0-9]{2}[ \\t]{0,4})(?:st\\.|stop\\.))",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     /** A pan turned by 180 degrees is no oven. "Turn the oven down to 180 degrees" and "Obrni pečico na 180°" are. */
     private static final Pattern TURNED = Pattern.compile(
-        "(?<!\\p{L})(?:za|um|by)[ \\t]+$|(?<!\\p{L})(?:rotat(?:e|ing)|turn(?:ing|ed)?|obrn(?:i|ite|imo|emo)|zavrt(?:i|ite|imo))(?:[ \\t]+(?!(?:oven|pečic\\p{L}*|ofen|in|and|und|on|to|at|na|pri|do|until|bis|auf)(?!\\p{L}))\\p{L}+){0,4}[ \\t]+$",
+        "(?<!\\p{L})(?:za|um|by)[ \\t]+$|(?<!\\p{L})(?:rotat(?:e|ing)|turn(?:ing|ed)?|obrn(?:i|ite|imo|emo)|zavrt(?:i|ite|imo)|(?:re)?tourn(?:er|ez|e|ons|ant)|pivot(?:er|ez|e|ant))(?:[ \\t]+(?!(?:oven|pečic\\p{L}*|ofen|four|in|and|und|on|to|at|na|pri|do|until|bis|auf|à|sur|jusqu\\p{L}*|et)(?!\\p{L}))\\p{L}+){0,4}[ \\t]+$",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern OVERNIGHT = Pattern.compile("čez noč|preko noči|overnight|über nacht|ueber nacht", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern OVERNIGHT = Pattern.compile("čez noč|preko noči|overnight|über nacht|ueber nacht|(?<!\\p{L})(?:toute[ \\t]+(?:une[ \\t]+|la[ \\t]+)?nuit|jusqu['’]au[ \\t]+lendemain|pendant[ \\t]+(?:toute[ \\t]+)?(?:une|la)[ \\t]+nuit|durant[ \\t]+(?:toute[ \\t]+)?(?:une|la)[ \\t]+nuit|une[ \\t]+nuit)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     /** Below this it is warm milk, not an oven, and above the other no oven goes. */
     private static final int OVEN_LEAST = 100;
     private static final int OVEN_MOST = 550;
@@ -108,7 +108,8 @@ final class Hints {
         List<Integer> rests = new ArrayList<>();
         boolean overnight = false;
         for (Recipe.Step step : recipe.steps) {
-            String text = Instructions.render(step, 1, false);
+            // French sets a no-break space before the degree sign, and each stands for one space.
+            String text = Instructions.render(step, 1, false).replace('\u00A0', ' ').replace('\u202F', ' ').replace('\u2009', ' ');
             Matcher temperature = TEMPERATURE.matcher(text);
             while (temperature.find()) {
                 if (TURNED.matcher(text.substring(Math.max(0, temperature.start() - 40), temperature.start())).find()) continue;

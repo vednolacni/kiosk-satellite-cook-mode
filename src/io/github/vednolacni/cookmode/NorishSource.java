@@ -390,7 +390,7 @@ final class NorishSource implements RecipeSource {
         String unit = Json.text(line.get("unit")).trim();
         String name = PlainText.fromMarkdown(Json.text(line.get("ingredientName")));
         String key = Units.key(unit);
-        if (!key.isEmpty()) return new Recipe.Ingredient(false, amount, Units.name(key, 1, "1", false), "", name, "", "", name, key);
+        if (!key.isEmpty()) return new Recipe.Ingredient(false, amount, Units.name(key, 1, "1", Language.ENGLISH), "", name, "", "", name, key);
         // A unit kept as it was typed, with no amount to go with, still says how much after the name.
         if (Double.isNaN(amount) && !unit.isEmpty()) return new Recipe.Ingredient(false, amount, "", "", name, "", unit, name);
         return new Recipe.Ingredient(false, amount, unit, "", name, "", "", name);

@@ -66,17 +66,17 @@ final class Recipe {
 
         /**
          * The amount and its unit for these servings, such as 200 g, or an empty string. A unit kept as an id is named in
-         * Slovenian where amounts take a decimal comma, since only Slovenian does here. Words such as "to taste" stand
+         * the language, as Norish does not speak them all. Words such as "to taste" stand
          * without an amount.
          */
-        String measure(double factor, boolean decimalComma) {
-            String amount = amountText(factor, decimalComma);
+        String measure(double factor, Language language) {
+            String amount = amountText(factor, language.decimalComma);
             if (!unitKey.isEmpty()) {
-                String words = Units.words(unitKey, decimalComma);
+                String words = Units.words(unitKey, language);
                 if (!words.isEmpty()) return amount.isEmpty() ? words : amount + " " + words;
                 // A measure without a number, such as a pinch, still says what it is.
-                if (amount.isEmpty()) return Units.name(unitKey, 1, "1", decimalComma);
-                return amount + " " + Units.name(unitKey, this.amount * factor, amount, decimalComma);
+                if (amount.isEmpty()) return Units.name(unitKey, 1, "1", language);
+                return amount + " " + Units.name(unitKey, this.amount * factor, amount, language);
             }
             if (amount.isEmpty()) return "";
             String unitName = plural(factor) && !unitPlural.isEmpty() ? unitPlural : unit;
@@ -108,8 +108,8 @@ final class Recipe {
         }
 
         /** The whole line: "200 g flour, sifted", or "salt, to taste" when words stand for the amount. */
-        String line(double factor, boolean decimalComma) {
-            String measure = measure(factor, decimalComma);
+        String line(double factor, Language language) {
+            String measure = measure(factor, language);
             String name = name(factor);
             if (!hasAmount() && !measure.isEmpty()) return name.isEmpty() ? measure : name + ", " + measure;
             return measure.isEmpty() ? name : measure + " " + name;
