@@ -163,15 +163,16 @@ final class Durations {
     private static final Pattern CLOCK_BEFORE = Pattern.compile("(?:^|[^\\p{L}])(?:ob|at|um|à|vers|dès)[ \\t]+$", FLAGS);
     /**
      * "up to 10 minutes", "največ 10 minut", "höchstens 10 Minuten" and "moins d'une heure" give a limit, and a timer for it
-     * would ring after the food is done. Slovenian's "do 25 min" stays a time, as it also ends "pri 180 do 25 min", and
-     * "blend on max 30 seconds" names a setting.
+     * would ring after the food is done. Slovenian's "do 25 min" stays a time, as it also ends "pri 180 do 25 min".
      */
     private static final Pattern LIMIT_BEFORE = Pattern.compile("(?<!\\p{L})(?:"
         + "moins[ \\t]+d(?:e[ \\t]+|['’])|pas[ \\t]+plus[ \\t]+d(?:e[ \\t]+|['’])|jusqu['’]à[ \\t]+|au[ \\t]+(?:maximum|plus)[ \\t]+|sans[ \\t]+dépasser[ \\t]+"
-        + "|(?:up[ \\t]+to|(?:no|not)[ \\t]+(?:more|longer)[ \\t]+than|at[ \\t]+(?:the[ \\t]+)?most|(?:less|fewer)[ \\t]+than|under|(?:a[ \\t]+)?maximum[ \\t]+of|(?<!(?<!\\p{L})(?:on|auf|na)[ \\t]{1,3})(?:maximum|max\\.?))[ \\t]+"
+        + "|(?:up[ \\t]+to|(?:no|not)[ \\t]+(?:more|longer)[ \\t]+than|at[ \\t]+(?:the[ \\t]+)?most|(?:less|fewer)[ \\t]+than|under|(?:a[ \\t]+)?maximum[ \\t]+of|maximum|max\\.?)[ \\t]+"
         + "|(?:največ(?:[ \\t]+do)?|najdlje|ne[ \\t]+(?:več|dlje)[ \\t]+(?:kot|od)|manj[ \\t]+(?:kot|od)|maksimalno|maks\\.?)[ \\t]+"
         + "|(?:höchstens|maximal|bis[ \\t]+zu|nicht[ \\t]+(?:länger|mehr)[ \\t]+als|weniger[ \\t]+als|unter)[ \\t]+"
         + ")$", FLAGS);
+    /** "Blend on max 30 seconds" names a setting of the blender or the hob, and no limit. */
+    private static final Pattern SETTING_BEFORE = Pattern.compile("(?<!\\p{L})(?:on|auf|na)[ \\t]+(?:maximum|max\\.?)[ \\t]+$", FLAGS);
     /** How far back a limit's words reach: "nicht länger als " is the longest. */
     private static final int LIMIT_REACH = 24;
     /** "10 minutes maximum", "10 minutes at most" and "10 minutes au plus" say the same after the time. */
@@ -375,7 +376,7 @@ final class Durations {
         if (seconds == null) return null;
         if (FRENCH_HOURS.contains(key) && (CLOCK_BEFORE.matcher(text.substring(Math.max(0, start - 8), start)).find() || lookingAt(CLOCK_AFTER, text, phrase.end()) != null)) return null;
         if (BARE.contains(key) && CLOCK_NAMED_BEFORE.matcher(text.substring(Math.max(0, start - 16), start)).find()) return null;
-        boolean limit = LIMIT_BEFORE.matcher(text.substring(Math.max(0, start - LIMIT_REACH), start)).find() || lookingAt(LIMIT_AFTER, text, phrase.end()) != null;
+        boolean limit = limited(text, start) || lookingAt(LIMIT_AFTER, text, phrase.end()) != null;
         int end = phrase.end();
         double total = seconds;
         if (ONE_UNIT.contains(key)) {
@@ -456,7 +457,7 @@ final class Durations {
         if (first == 3600 && CLOCK_TIME.matcher(number).matches()) return null;
         if (first == 3600 && CLOCK_BEFORE.matcher(text.substring(Math.max(0, start - 8), start)).find()) return null;
         if (first == 3600 && lookingAt(CLOCK_AFTER, text, end) != null) return null;
-        boolean limit = LIMIT_BEFORE.matcher(text.substring(Math.max(0, start - LIMIT_REACH), start)).find() || lookingAt(LIMIT_AFTER, text, end) != null;
+        boolean limit = limited(text, start) || lookingAt(LIMIT_AFTER, text, end) != null;
         if (first == 3600 && unit.equalsIgnoreCase("h") && value(number) >= 13 && value(number) <= 23 && LATE_CLOCK_BEFORE.matcher(text.substring(Math.max(0, start - 8), start)).find()) return null;
         Matcher opening = first == 3600 && upper == null ? CLOCK_SPAN_BEFORE.matcher(text.substring(Math.max(0, start - 24), start)) : null;
         if (opening != null && opening.find() && Integer.parseInt(opening.group(1)) >= 7) return null;
@@ -481,7 +482,7 @@ final class Durations {
                 value = lower;
                 start = Math.max(0, start - 40) + choice.start();
                 chosen = true;
-                limit |= LIMIT_BEFORE.matcher(text.substring(Math.max(0, start - LIMIT_REACH), start)).find();
+                limit |= limited(text, start);
             }
         }
         // "Peci na 200,30 min" is a temperature and a time with the space left out, not 200 and a bit minutes.
@@ -503,6 +504,12 @@ final class Durations {
         int total = (int) Math.round(seconds);
         if (total <= 0) return null;
         return new Found(start, end, total, text.substring(start, end).trim(), !limit);
+    }
+
+    /** Whether the words before a time that starts here make it a limit. */
+    private static boolean limited(String text, int start) {
+        String before = text.substring(Math.max(0, start - LIMIT_REACH), start);
+        return LIMIT_BEFORE.matcher(before).find() && !SETTING_BEFORE.matcher(before).find();
     }
 
     private static Matcher lookingAt(Pattern pattern, String text, int from) {
