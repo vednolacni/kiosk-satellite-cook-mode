@@ -2623,6 +2623,7 @@ public final class ViewsTest {
         assertEquals(1, photos.size());
         assertWholePhoto(photos.get(0), 640, 400);
         assertTrue("the photo stands beside the words", frame(photos.get(0))[0] >= frame(enclosingScroll(words))[2]);
+        assertEquals("the words keep their room", View.VISIBLE, enclosingScroll(words).getVisibility());
         int beside = photos.get(0).getWidth();
         shot("beside");
 
@@ -2662,7 +2663,14 @@ public final class ViewsTest {
         photos = stepPhotos();
         assertEquals(1, photos.size());
         assertWholePhoto(photos.get(0), 640, 400);
-        assertTrue("the photo has the whole room", photos.get(0).getWidth() > beside);
+        ViewGroup room = (ViewGroup) photos.get(0).getParent();
+        assertEquals("the words give up their room", View.GONE, room.getChildAt(0).getVisibility());
+        float[] alone = frame(photos.get(0));
+        float[] whole = frame(room);
+        assertEquals("the photo stands in the middle of the whole room", (whole[0] + whole[2]) / 2, (alone[0] + alone[2]) / 2, 1.5f);
+        // A running timer's strip takes some of the height, so the photo is measured by its room and not by the first page's.
+        assertTrue("the photo is as large as the room lets it be: " + photos.get(0).getWidth() + " x " + photos.get(0).getHeight() + " in " + room.getWidth() + " x " + room.getHeight(),
+            photos.get(0).getWidth() >= room.getWidth() - 2 || photos.get(0).getHeight() >= room.getHeight() - 2);
         shot("only");
 
         // A swipe over a photo moves on, as one over the words does, and a step with no photo is as it always was.
