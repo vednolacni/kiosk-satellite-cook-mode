@@ -2732,6 +2732,53 @@ public final class ViewsTest {
         shot("upright");
     }
 
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aPhotoIsNotAskedForOnceItsPageHasGone() {
+        begin("photos-gone", true, settings("English"));
+        Images images = new Images();
+        StepPhotos page = new StepPhotos(new Parts(activity, theme), images, NO_HEADERS, new TextView(activity));
+        page.show(Collections.singletonList("http://127.0.0.1:" + server.getAddress().getPort() + "/picture/41.png"));
+        // Laid out, the page means to ask for its photo once the layout is over. Before that, the panel closes.
+        content.addView(page);
+        layout();
+        content.removeView(page);
+        images.release();
+        idle();
+        assertTrue("a photo was asked for after its page had gone", images.idle());
+        later(300);
+        assertFalse("a photo was fetched after its page had gone", picturesAsked.contains("41"));
+        assertTrue("a photo came into memory after the panel closed", images.holdsNone());
+        // Shown again, the page asks for it.
+        content.addView(page);
+        settle();
+        assertNotNull("the photo comes once its page is shown again", ((ImageView) page.getChildAt(1)).getDrawable());
+        content.removeView(page);
+        images.close();
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aPictureThatComesLateAtASmallerSizeLeavesTheLargerOneShown() {
+        begin("pictures-late", true, settings("English"));
+        Images images = new Images();
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/picture/42.png";
+        ImageView view = new ImageView(activity);
+        // The larger size is in memory, from when the photo's room was wide.
+        images.load(view, url, NO_HEADERS, 600);
+        waitUntil(() -> view.getDrawable() != null);
+        assertNotNull(view.getDrawable());
+        Bitmap large = ((android.graphics.drawable.BitmapDrawable) view.getDrawable()).getBitmap();
+        // Asked for smaller as the room narrows, and for the larger again before the smaller one has been handed over.
+        images.load(view, url, NO_HEADERS, 100);
+        assertNull(view.getDrawable());
+        images.load(view, url, NO_HEADERS, 600);
+        assertSame("the larger one is back at once", large, ((android.graphics.drawable.BitmapDrawable) view.getDrawable()).getBitmap());
+        waitUntil(images::idle);
+        later(300);
+        assertTrue(images.idle());
+        assertSame("the smaller one, come late, took the larger one's place", large, ((android.graphics.drawable.BitmapDrawable) view.getDrawable()).getBitmap());
+        images.close();
+    }
+
     /** A photo 640 by 400 as a phone held upright keeps it: lying on its side, its top at the left, with Exif data that says so. */
     private static byte[] sideways() {
         Bitmap bitmap = Bitmap.createBitmap(640, 400, Bitmap.Config.ARGB_8888);

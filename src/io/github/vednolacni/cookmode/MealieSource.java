@@ -61,11 +61,17 @@ final class MealieSource implements RecipeSource {
     private static final int STEP_PICTURES_MOST = 12;
     /**
      * A picture in a step's words: the tag Mealie's own page writes when a photo is uploaded into a step, or Markdown's
-     * way of saying the same. The address is whichever group is there.
+     * way of saying the same, with or without angle brackets around the address. The address is whichever of the first
+     * three groups is there. The fourth is where a comment starts, which pictured reads to its end.
+     *
+     * <p>Words full of openers must not take a pass over the rest for each one, so every run has a limit, the spaces too,
+     * and no opener looks further than the next: a tag settles on the first src it has, and the words Markdown puts in
+     * brackets hold no bracket.
      */
     private static final Pattern STEP_PICTURE = Pattern.compile(
-        "<img\\b[^<>]{0,1000}?(?<![\\w-])src\\s*=\\s*(?:\"([^\"<>]{1,1000})\"|'([^'<>]{1,1000})')[^<>]{0,1000}>"
-            + "|!\\[[^\\]]{0,300}\\]\\(\\s*([^()\\s]{1,1000})(?:\\s[^()]{0,300})?\\)", Pattern.CASE_INSENSITIVE);
+        "<img\\b(?>[^<>]{0,1000}?(?<![\\w-])src\\s{0,20}=\\s{0,20}(?:\"([^\"<>]{1,1000})\"|'([^'<>]{1,1000})'))[^<>]{0,1000}>"
+            + "|!\\[[^\\[\\]]{0,300}\\]\\(\\s{0,20}<?([^()<>\\s]{1,1000})>?(?:\\s[^()]{0,300})?\\)"
+            + "|(<!--)", Pattern.CASE_INSENSITIVE);
     /** The scheme and host an address starts with. */
     private static final Pattern ORIGIN = Pattern.compile("https?://[^/?#\\s]{1,255}", Pattern.CASE_INSENSITIVE);
     /** Where Mealie serves what belongs to a recipe: the files added to it, the photos of its steps among them, and its own pictures. */
@@ -346,9 +352,10 @@ final class MealieSource implements RecipeSource {
                 text = summary;
                 summary = "";
             }
-            // Mealie's own photos in the words are the step's pictures, each marked where it stood.
+            // Mealie's own photos in the words are the step's pictures, each marked where it stood. Only as much of the
+            // words as a step keeps is searched for them.
             List<String> pictures = new ArrayList<>();
-            text = pictured(text, pictures, saved);
+            text = pictured(capped(text), pictures, saved);
             // Each note once, though the step names it twice.
             Map<String, Boolean> added = new HashMap<>();
             for (Object reference : Json.list(step.get("noteReferences"))) {
@@ -417,6 +424,8 @@ final class MealieSource implements RecipeSource {
     /**
      * A step's words with a Recipe.PICTURE where each of Mealie's own pictures stood, whose addresses go to pictures in
      * that order. Any other picture stays in the words as it was written, for PlainText to take out, as it always did.
+     * So does a comment with all it holds: PlainText takes a comment out whole, and a mark inside one would go with it
+     * and leave the marks after it one picture behind.
      * A photo's address is its file's name, which another upload may bring again, as a photo an iPhone takes for an
      * upload is image.jpg each time. So saved, which tells one saving of the recipe from the next, follows a #, as a
      * picture's key does.
@@ -427,16 +436,30 @@ final class MealieSource implements RecipeSource {
         String text = words.replace(mark, "");
         if (text.indexOf('<') < 0 && text.indexOf('!') < 0) return text;
         Matcher found = STEP_PICTURE.matcher(text);
-        StringBuffer out = new StringBuffer();
-        while (found.find()) {
+        StringBuilder out = new StringBuilder();
+        // How far the words are written out, where the search goes on, and whether no comment ends from here on.
+        int written = 0;
+        int from = 0;
+        boolean endless = false;
+        while (found.find(from)) {
+            from = found.end();
+            if (found.group(4) != null) {
+                // Nothing up to the comment's end is looked at, however long it is: marks in it would make it shorter,
+                // and short enough is what makes it a comment for PlainText. One that never ends is no comment, and the
+                // openers after it are not looked into again, so a row of them costs one pass and not one each.
+                int ends = endless ? -1 : text.indexOf("-->", from);
+                if (ends < 0) endless = true;
+                else from = ends + 3;
+                continue;
+            }
             String named = found.group(1) != null ? found.group(1) : found.group(2) != null ? found.group(2) : found.group(3);
             String address = pictures.size() < STEP_PICTURES_MOST ? media(named) : "";
             if (address.isEmpty()) continue;
             pictures.add(saved.isEmpty() ? address : address + "#" + saved);
-            found.appendReplacement(out, mark);
+            out.append(text, written, found.start()).append(mark);
+            written = found.end();
         }
-        found.appendTail(out);
-        return out.toString();
+        return out.append(text, written, text.length()).toString();
     }
 
     /** When Mealie last changed a recipe, as the letters and digits of what it sends, or an empty string when it does not say. */

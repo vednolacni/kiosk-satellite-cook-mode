@@ -79,4 +79,9 @@ final class PhotoGrid {
         int top = room[1] + (height - fittedHeight) / 2;
         return new int[] {left, top, left + fittedWidth, top + fittedHeight};
     }
+
+    /** A place in a room this wide as it is where reading goes from right to left: as far from the right edge as it was from the left. */
+    static int[] mirrored(int[] place, int width) {
+        return new int[] {width - place[2], place[1], width - place[0], place[3]};
+    }
 }

@@ -44,6 +44,8 @@ public final class MealieTest {
     static final String JUHA = "3b2c1d0e-9f8a-4b7c-8d6e-5f4a3b2c1d0e";
     static final String PALACINKE = "5d4e3f2a-1b0c-4d9e-8f7a-6b5c4d3e2f1a";
     static final String POTICA = "7a6b5c4d-3e2f-4a1b-9c8d-0e1f2a3b4c5d";
+    static final String REZINE = "8b7c6d5e-4f3a-4b2c-8d1e-0f9a8b7c6d5e";
+    static final String TEZKA = "9c8d7e6f-5a4b-4c3d-9e2f-1a0b9c8d7e6f";
     static final String MISSING = "4c3d2e1f-0a9b-4c8d-9e7f-6a5b4c3d2e1f";
     /** A Wednesday. */
     static final LocalDate TODAY = LocalDate.of(2026, 11, 18);
@@ -426,6 +428,46 @@ public final class MealieTest {
         assert older.steps.get(0).pictures.equals(Collections.singletonList(servers.get("v2.3") + "/api/media/recipes/" + POTICA + "/assets/testo.jpg")) : older.steps.get(0).pictures;
         // The recipes without photos in their steps have none.
         for (Recipe.Step step : mealie.recipe(GOLAZ).steps) assert step.pictures.isEmpty() && step.text.indexOf(Recipe.PICTURE) < 0;
+
+        Recipe rezine = mealie.recipe(REZINE);
+        String cuts = servers.get("v3.31") + "/api/media/recipes/" + REZINE + "/assets/";
+        assert rezine.steps.size() == 7 : rezine.steps.size();
+        // A photo in a comment is not shown, as nothing in a comment is, and the photo after it is still the one its words get.
+        assert rezine.steps.get(0).pictures.equals(Collections.singletonList(cuts + "narezana.jpg" + saved)) : rezine.steps.get(0).pictures;
+        String sliced = Instructions.marked(rezine.steps.get(0), 1, false);
+        assert "Ohladi.\n\nNareži.".equals(Instructions.render(rezine.steps.get(0), 1, false)) && sliced.indexOf(Recipe.PICTURE) > sliced.indexOf("Nareži") : sliced;
+        // Markdown's address in angle brackets, with a title after it or without.
+        assert rezine.steps.get(1).pictures.equals(Arrays.asList(cuts + "kos.jpg" + saved, cuts + "kos-2.jpg" + saved)) : rezine.steps.get(1).pictures;
+        assert "Postrezi.".equals(Instructions.render(rezine.steps.get(1), 1, false));
+        // More spaces than anyone leaves are not searched through. What they held apart goes out of the words as any markup does.
+        assert rezine.steps.get(2).pictures.isEmpty() && "Shrani.".equals(Instructions.render(rezine.steps.get(2), 1, false)) : rezine.steps.get(2).pictures;
+        // PlainText takes a comment out for as long as it reads one, to the character. One character longer its words stay,
+        // and a photo in it is still none: as a mark it would make the comment short enough to go, and take the mark along.
+        assert rezine.steps.get(3).pictures.isEmpty() && "Zavij.".equals(Instructions.render(rezine.steps.get(3), 1, false)) : rezine.steps.get(3).pictures;
+        assert rezine.steps.get(4).pictures.isEmpty() && Instructions.render(rezine.steps.get(4), 1, false).endsWith("x-->Zavij.") : rezine.steps.get(4).pictures;
+        // The first of several openers starts the comment, and one that never ends is no comment.
+        assert rezine.steps.get(5).pictures.equals(Collections.singletonList(cuts + "e.jpg" + saved)) && "Zloži.".equals(Instructions.render(rezine.steps.get(5), 1, false));
+        assert rezine.steps.get(6).pictures.equals(Collections.singletonList(cuts + "f.jpg" + saved)) : rezine.steps.get(6).pictures;
+        // However the words are written, each picture has its mark in what is shown, so none is taken for another.
+        for (Recipe recipe : new Recipe[] {potica, rezine}) {
+            for (Recipe.Step step : recipe.steps) {
+                String shown = Instructions.marked(step, 1, false);
+                int marks = 0;
+                for (int i = 0; i < shown.length(); i++) if (shown.charAt(i) == Recipe.PICTURE) marks++;
+                assert marks == step.pictures.size() : marks + " marks for " + step.pictures;
+            }
+        }
+
+        // Words written to keep a search busy: full of openers that lead nowhere, and megabytes of them. Each opener is
+        // looked at once, so the recipe comes as soon as any other of its size.
+        long started = System.nanoTime();
+        Recipe heavy = mealie.recipe(TEZKA);
+        long took = (System.nanoTime() - started) / 1_000_000;
+        assert took < 5000 : took + " ms";
+        assert heavy.steps.size() == 6 : heavy.steps.size();
+        for (Recipe.Step step : heavy.steps) assert step.pictures.isEmpty() && step.text.indexOf(Recipe.PICTURE) < 0 && step.text.length() <= 64 * 1024 : step.text.length();
+        // A photo further on than a step's words are kept is not one of its pictures: nothing would say where it stood.
+        assert heavy.steps.get(0).text.length() == 64 * 1024 && heavy.steps.get(0).text.startsWith("Mešaj. Mešaj. ");
     }
 
     static void cooked() throws Exception {
@@ -807,6 +849,40 @@ public final class MealieTest {
                 serve));
             return recipe;
         }
+        if (key.equals(REZINE) || key.equals("rezine")) {
+            Map<String, Object> recipe = map("id", REZINE, "slug", "rezine", "name", "Rezine", "image", null, "recipeServings", 8, "recipeYieldQuantity", 0,
+                "recipeYield", "", "createdAt", "2026-11-21T08:00:00", "lastMade", null);
+            if (v331) recipe.put("dateUpdated", "2026-12-01T10:15:30.123456+00:00");
+            String own = "/api/media/recipes/" + REZINE + "/assets/";
+            String spaces = filled(" ", 30);
+            String tag = "<img src=\"" + own + "c.jpg\">";
+            recipe.put("recipeIngredient", list());
+            recipe.put("recipeInstructions", list(
+                step("", "", "<!-- <img src=\"" + own + "stara.jpg\"> ![prej](" + own + "prej.jpg) -->\n\nOhladi.\n\nNareži.<img src=\"" + own + "narezana.jpg\">", null),
+                step("", "", "Postrezi. ![kos](<" + own + "kos.jpg>) ![kos](<" + own + "kos-2.jpg> \"Kos\")", null),
+                step("", "", "Shrani. ![a](" + spaces + own + "a.jpg) <img src" + spaces + "=\"" + own + "b.jpg\">", null),
+                step("", "", "<!--" + filled("x", PlainText.COMMENT_MOST - tag.length()) + tag + "-->Zavij.", null),
+                step("", "", "<!--" + filled("x", PlainText.COMMENT_MOST + 1 - tag.length()) + tag + "-->Zavij.", null),
+                step("", "", "<!--<!--<!-- stara <img src=\"" + own + "d.jpg\"> --> Zloži.<img src=\"" + own + "e.jpg\">", null),
+                step("", "", "Pospravi. <!-- brez konca <img src=\"" + own + "f.jpg\">", null)));
+            return recipe;
+        }
+        if (key.equals(TEZKA) || key.equals("tezka")) {
+            Map<String, Object> recipe = map("id", TEZKA, "slug", "tezka", "name", "Težka", "image", null, "recipeServings", 1, "recipeYieldQuantity", 0,
+                "recipeYield", "", "createdAt", "2026-11-22T08:00:00", "lastMade", null);
+            String own = "/api/media/recipes/" + TEZKA + "/assets/";
+            int kept = 64 * 1024;
+            String openers = filled("![", 280);
+            recipe.put("recipeIngredient", list());
+            recipe.put("recipeInstructions", list(
+                step("", "", filled("Mešaj. ", kept + 4096) + "<img src='" + own + "pozna.jpg'>", null),
+                step("", "", filled(openers + "a](" + filled(" ", 20000), 3 * 1024 * 1024), null),
+                step("", "", filled(openers + "a](" + filled("x", 1000) + " " + filled("y", 300), kept), null),
+                step("", "", filled("<img " + filled("src='a' ", 960) + "\n", kept), null),
+                step("", "", filled("<!--", kept), null),
+                step("", "", filled("<!-- ", kept - 3) + "-->", null)));
+            return recipe;
+        }
         if (v2 && (key.equals(JUHA) || key.equals("stara-juha"))) {
             Map<String, Object> recipe = map("id", JUHA, "slug", "stara-juha", "name", "Stara juha", "image", null, "recipeServings", 4, "recipeYieldQuantity", 0, "recipeYield", "",
                 "createdAt", "2026-11-11T08:00:00", "lastMade", null);
@@ -891,6 +967,13 @@ public final class MealieTest {
         Map<String, Object> step = map("id", UUID.randomUUID().toString(), "title", title, "summary", summary, "text", text, "ingredientReferences", uses);
         if (seconds != null) step.put("durationSeconds", seconds);
         return step;
+    }
+
+    /** The unit over and over, cut to this many characters. */
+    static String filled(String unit, int length) {
+        StringBuilder text = new StringBuilder(length + unit.length());
+        while (text.length() < length) text.append(unit);
+        return text.substring(0, length);
     }
 
     static Map<String, Object> map(Object... pairs) {

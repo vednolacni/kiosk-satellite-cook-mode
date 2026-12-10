@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.PriorityBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -37,7 +38,8 @@ import java.util.function.Function;
  * For the same reason a picture the server says does not exist, or that Android cannot read, is left be for a while. What
  * a new page asks for goes first, so a recipe just opened does not wait behind a whole list, and a page's own pictures
  * come from its top down. The same picture is only fetched once at a time, at however many sizes it is asked for. A view
- * gets its picture only if it still shows the same address, so fast scrolling never puts the wrong picture in a row.
+ * gets a picture only if that address at that size is still what it asked for last, so fast scrolling never puts the wrong
+ * picture in a row, and one that comes late at a smaller size never takes the place of the larger one a view shows.
  */
 final class Images {
     /** Recipe pictures are a few hundred KB. Anything larger is not a picture we want to decode. */
@@ -94,6 +96,8 @@ final class Images {
     private final Map<String, Long> missing = new HashMap<>();
     /** Each picture being fetched. Main thread only. */
     private final Map<String, Job> jobs = new HashMap<>();
+    /** What each view asked for last, as a job's key has it: the address and the width. Main thread only. */
+    private final Map<ImageView, String> last = new WeakHashMap<>();
     private long batch;
     private long asked;
     private volatile boolean closed;
@@ -215,6 +219,7 @@ final class Images {
         released = false;
         view.setTag(url);
         if (url == null || url.isEmpty()) {
+            last.remove(view);
             view.setImageDrawable(null);
             return;
         }
@@ -222,6 +227,7 @@ final class Images {
         wanted.put(name(url), now);
         if (wanted.size() > WANTED_MOST) wanted.values().removeIf(at -> now - at > WANTED_MS);
         String key = url + "@" + width;
+        last.put(view, key);
         Bitmap cached = cache.get(key);
         if (cached != null) {
             view.setImageBitmap(cached);
@@ -301,11 +307,15 @@ final class Images {
         }
         jobs.remove(key);
         if (bitmap == null) return;
-        for (ImageView view : job.views) if (job.url.equals(view.getTag())) view.setImageBitmap(bitmap);
+        // Only into a view that still wants this picture at this size: one that has since asked for it larger, and has it,
+        // keeps the larger one.
+        for (ImageView view : job.views) if (key.equals(last.get(view))) view.setImageBitmap(bitmap);
         // The other sizes, from the bytes now in memory or on the tablet. Not once the panel has closed: nothing shows
         // them then, and loading them would fill the memory just let go.
         if (released) return;
-        for (Parked waiting : job.parked) if (job.url.equals(waiting.view.getTag())) load(waiting.view, job.url, waiting.headers, waiting.width, job.body);
+        for (Parked waiting : job.parked) {
+            if ((job.url + "@" + waiting.width).equals(last.get(waiting.view))) load(waiting.view, job.url, waiting.headers, waiting.width, job.body);
+        }
     }
 
     /** Drop the pictures held in memory, while nothing shows them. Those on the tablet stay, and fetching goes on. */
@@ -324,6 +334,7 @@ final class Images {
         bytes.evictAll();
         missing.clear();
         jobs.clear();
+        last.clear();
         wanted.clear();
     }
 

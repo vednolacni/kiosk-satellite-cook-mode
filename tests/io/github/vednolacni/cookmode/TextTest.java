@@ -96,6 +96,10 @@ public final class TextTest {
         assert Arrays.equals(PhotoGrid.fit(new int[] {0, 0, 520, 516}, 0, 0), new int[] {0, 0, 520, 516});
         int[] sliver = PhotoGrid.fit(new int[] {0, 0, 520, 516}, 10000, 1);
         assert sliver[2] - sliver[0] == 520 && sliver[3] - sliver[1] == 1;
+        // Where reading goes from right to left, the first of two in a row stands where the second did, and one in the middle stays there.
+        assert Arrays.equals(PhotoGrid.mirrored(PhotoGrid.cell(0, 2, 2, 1000, 400, 8), 1000), PhotoGrid.cell(1, 2, 2, 1000, 400, 8));
+        assert Arrays.equals(PhotoGrid.mirrored(PhotoGrid.cell(1, 2, 2, 1000, 400, 8), 1000), PhotoGrid.cell(0, 2, 2, 1000, 400, 8));
+        assert Arrays.equals(PhotoGrid.mirrored(new int[] {252, 208, 748, 408}, 1000), new int[] {252, 208, 748, 408});
     }
 
     /** The way up a photo was taken, as a phone writes it into the file. */

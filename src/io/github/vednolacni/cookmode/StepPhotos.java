@@ -80,6 +80,7 @@ final class StepPhotos extends ViewGroup {
         int height = MeasureSpec.getSize(heightSpec);
         setMeasuredDimension(width, height);
         boolean worded = words.getVisibility() != GONE;
+        boolean fromRight = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
         int count = photos.size();
         int[] text = {0, 0, width, height};
         int[] room = {0, 0, width, height};
@@ -89,7 +90,6 @@ final class StepPhotos extends ViewGroup {
             if (PhotoGrid.beside(width, height, besideGap, underGap)) {
                 int photoWidth = PhotoGrid.besideWidth(width, besideGap);
                 int textWidth = Math.max(0, width - besideGap - photoWidth);
-                boolean fromRight = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
                 text = fromRight ? new int[] {width - textWidth, 0, width, height} : new int[] {0, 0, textWidth, height};
                 room = fromRight ? new int[] {0, 0, photoWidth, height} : new int[] {width - photoWidth, 0, width, height};
             } else {
@@ -111,6 +111,8 @@ final class StepPhotos extends ViewGroup {
             // Until it comes, and if it never does, the photo's whole room shows the sign that a picture belongs there.
             Drawable picture = photos.get(i).getDrawable();
             int[] fitted = picture == null ? cell : PhotoGrid.fit(cell, picture.getIntrinsicWidth(), picture.getIntrinsicHeight());
+            // Where reading goes from right to left, the first photo is the one on the right.
+            if (fromRight) fitted = PhotoGrid.mirrored(fitted, roomWidth);
             at[i] = new int[] {room[0] + fitted[0], room[1] + fitted[1], room[0] + fitted[2], room[1] + fitted[3]};
             photos.get(i).measure(exactly(fitted[2] - fitted[0]), exactly(fitted[3] - fitted[1]));
         }
@@ -144,6 +146,9 @@ final class StepPhotos extends ViewGroup {
 
     private void ask() {
         asking = false;
+        // The page may have gone since this was posted, and the panel with it, which let its pictures go from memory.
+        // Nothing shows a photo then, and asking would bring them back. A page that is shown again is laid out again.
+        if (!isAttachedToWindow()) return;
         boolean first = true;
         for (int i = 0; i < photos.size(); i++) {
             if (!missing(i)) continue;
