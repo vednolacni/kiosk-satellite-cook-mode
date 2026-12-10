@@ -48,7 +48,8 @@ final class Instructions {
             : render(step, 1, false);
         StringBuilder rest = new StringBuilder();
         int at = 0;
-        for (Durations.Found found : Durations.find(text)) {
+        // Also a time that is no timer: the 10 of "up to 10 minutes" is no amount either.
+        for (Durations.Found found : Durations.said(text)) {
             rest.append(text, at, found.start).append(' ');
             at = found.end;
         }

@@ -10,6 +10,7 @@ public final class TextTest {
         amounts();
         durations();
         frenchDurations();
+        spokenDurations();
         plainText();
         stepText();
         hints();
@@ -660,7 +661,7 @@ public final class TextTest {
         assert seconds("Kuhaj 1 uro in pol litra juhe prilij.").equals(Collections.singletonList(3600));
         assert seconds("Peci 2 uri in pol skodelice vode prilij.").equals(Collections.singletonList(7200));
         assert seconds("Kuhaj 1 uro in pol ure počivaj.").equals(Arrays.asList(3600, 1800));
-        assert seconds("Kuhaj uro in pol litra juhe prilij.").isEmpty();
+        assert seconds("Kuhaj uro in pol litra juhe prilij.").equals(Collections.singletonList(3600));
         assert seconds("Kuhaj eno uro in pol litra juhe prilij.").equals(Collections.singletonList(3600));
         assert seconds("Kuhaj 1 uro in pol.").equals(Collections.singletonList(5400));
         assert seconds("Kuhaj 1 uro in pol na nizkem ognju.").equals(Collections.singletonList(5400));
@@ -706,7 +707,7 @@ public final class TextTest {
         assert seconds("Uro in pol pecite pri 180 °C.").equals(Collections.singletonList(5400));
         assert seconds("Kuhaj 1 uro in pol l vode prilij.").equals(Collections.singletonList(3600));
         assert seconds("Kuhaj 2 uri in pol kg krompirja dodaj.").equals(Collections.singletonList(7200));
-        assert seconds("Kuhaj uro in pol dl smetane prilij.").isEmpty();
+        assert seconds("Kuhaj uro in pol dl smetane prilij.").equals(Collections.singletonList(3600));
         assert seconds("Kuhaj 10 min in pol dl smetane dodaj.").equals(Collections.singletonList(600));
         assert seconds("Cook 10 minutes and a half cup of water.").equals(Collections.singletonList(600));
         assert seconds("Simmer 10 minutes and a half hour rest.").equals(Arrays.asList(600, 1800));
@@ -728,6 +729,120 @@ public final class TextTest {
         List<Integer> seconds = new ArrayList<>();
         for (Durations.Found found : Durations.find(text)) seconds.add(found.seconds);
         return seconds;
+    }
+
+    /** The same with the times that are no timers. */
+    static List<Integer> said(String text) {
+        List<Integer> seconds = new ArrayList<>();
+        for (Durations.Found found : Durations.said(text)) seconds.add(found.seconds);
+        return seconds;
+    }
+
+    /** Times as a recipe told in sentences has them: a choice, a limit, a number in words, an hour with no number. */
+    static void spokenDurations() {
+        // A choice of two times, and a range whose ends each name their unit, time the lower end in every language.
+        assert seconds("Cook between 10 and 15 minutes.").equals(Collections.singletonList(600)) && seconds("Cook for 10 or 15 minutes.").equals(Collections.singletonList(600));
+        assert seconds("Kuhaj med 10 in 15 minut.").equals(Collections.singletonList(600)) && seconds("Kuhaj med 10 in 15 minutami.").equals(Collections.singletonList(600)) && seconds("Kuhaj 10 ali 15 minut.").equals(Collections.singletonList(600));
+        assert seconds("Zwischen 10 und 15 Minuten kochen.").equals(Collections.singletonList(600)) && seconds("10 oder 15 Minuten kochen.").equals(Collections.singletonList(600));
+        assert "between 10 and 15 minutes".equals(Durations.find("Cook between 10 and 15 minutes.").get(0).text);
+        assert seconds("Bake for 45 minutes to 1 hour.").equals(Collections.singletonList(2700)) && seconds("Boil 30 seconds to 1 minute.").equals(Collections.singletonList(30));
+        assert seconds("Peci 45 minut do 1 ure.").equals(Collections.singletonList(2700)) && seconds("45 Minuten bis 1 Stunde backen.").equals(Collections.singletonList(2700));
+        assert seconds("Cuire 30 secondes à 1 minute de chaque côté.").equals(Collections.singletonList(30)) && seconds("Cuire 10 minutes à 180 degrés.").equals(Collections.singletonList(600));
+        assert seconds("Let rest for half an hour to an hour.").equals(Collections.singletonList(1800)) && seconds("Cook an hour to an hour and a half.").equals(Collections.singletonList(3600));
+        assert seconds("Cook 1 hour 15 minutes to 1 hour 30 minutes.").equals(Collections.singletonList(4500));
+        assert seconds("Rest between 30 minutes and 1 hour.").equals(Collections.singletonList(1800)) && seconds("Počivaj med 30 minutami in 1 uro.").equals(Collections.singletonList(1800));
+        assert seconds("Zwischen 45 Minuten und 1 Stunde ruhen.").equals(Collections.singletonList(2700));
+        // After "between" the joining word starts the upper end, unless that end comes after it.
+        assert seconds("Rest between 1 hour and 90 minutes.").equals(Collections.singletonList(3600));
+        assert seconds("Rest between 1 hour and 30 minutes and 2 hours.").equals(Collections.singletonList(5400));
+        // A dash makes a range only from one unit up to the next. Between two times of one unit it mostly parts two things.
+        assert seconds("Bake 30 minutes - 1 hour.").equals(Collections.singletonList(1800)) && seconds("Bake 30 min–1 h.").equals(Collections.singletonList(1800));
+        assert seconds("Sear 10 minutes - 30 minutes in the oven.").equals(Arrays.asList(600, 1800)) && seconds("Peci 30 minut – 10 minut počivaj.").equals(Arrays.asList(1800, 600));
+        // Two whole times with "or" between them stay two, and so do two that only stand in one sentence.
+        assert seconds("Cook 10 minutes or 15 minutes.").equals(Arrays.asList(600, 900)) && seconds("Cook for an hour or 30 minutes.").equals(Arrays.asList(3600, 1800));
+        assert seconds("Cook 5 minutes to soften, 10 minutes to brown.").equals(Arrays.asList(300, 600));
+
+        // A limit offers no timer, before the time as after it.
+        for (String text : new String[] {"Cook for up to 10 minutes.", "Cook for no more than 10 minutes.", "Cook not longer than 3 minutes.", "Cook for at most 10 minutes.", "Cook for less than 10 minutes.",
+            "Fry for under a minute.", "Cook for max 10 minutes.", "Cook for a maximum of 10 minutes.", "Cook 10 minutes at most.", "Can be made up to an hour ahead.", "Cook up to 10 or 15 minutes.",
+            "Cook up to 1 hour 30 minutes.", "Bake an hour and 20 minutes max.", "Kuhaj največ 10 minut.", "Kuhaj največ do 10 minut.", "Kuhaj ne več kot 10 minut.", "Kuhaj manj kot 10 minut.", "Kuhaj max. 10 minut.",
+            "Kuhaj 10 minut največ.", "Kuhaj največ uro.", "Kuhaj največ pet minut.", "Höchstens 10 Minuten kochen.", "Maximal 10 Minuten kochen.", "Bis zu 10 Minuten kochen.", "Nicht länger als 10 Minuten kochen.",
+            "Weniger als eine Stunde ruhen lassen.", "10 Minuten höchstens.", "Cuire maximum 10 minutes."}) {
+            assert seconds(text).isEmpty() : text + " " + seconds(text);
+        }
+        // The least time is one to wait for, and so is the time that a limit follows.
+        assert seconds("Cook for at least 10 minutes.").equals(Collections.singletonList(600)) && seconds("Kuhaj vsaj 10 minut.").equals(Collections.singletonList(600)) && seconds("Cook for more than 10 minutes.").equals(Collections.singletonList(600));
+        assert seconds("Cook at least 10 minutes and up to 20 minutes.").equals(Collections.singletonList(600)) && seconds("Kuhaj 10 minut, največ 15.").equals(Collections.singletonList(600));
+        // The words of a limit elsewhere in the sentence limit nothing, and Slovenian's "do" before a lone time stays a time.
+        assert seconds("Bring up to a boil and cook 5 minutes.").equals(Collections.singletonList(300)) && seconds("Keep under the broiler 5 minutes.").equals(Collections.singletonList(300));
+        assert seconds("Unter Rühren 10 Minuten kochen.").equals(Collections.singletonList(600)) && seconds("Soup takes 10 minutes; max heat for 2 minutes.").equals(Arrays.asList(600, 120));
+        assert seconds("Kuhaj do 10 minut.").equals(Collections.singletonList(600));
+        // "On max" is a setting of the blender or the hob.
+        assert seconds("Blend on max 30 seconds.").equals(Collections.singletonList(30)) && seconds("Auf max. 2 Minuten erhitzen.").equals(Collections.singletonList(120)) && seconds("Segrej na max 2 minuti.").equals(Collections.singletonList(120));
+        // A limit and an upper end are still said, and their numbers are no amounts that stay as written.
+        assert said("Cook for up to 10 minutes.").equals(Collections.singletonList(600)) && said("Bake for 45 minutes to 1 hour.").equals(Arrays.asList(2700, 3600));
+        assert said("Cook up to 1 hour 30 minutes.").equals(Collections.singletonList(5400)) && said("Cuire entre 45 minutes et 1 heure.").equals(Arrays.asList(2700, 3600));
+        assert !Instructions.hasFixedNumbers(plain("Cook for up to 10 minutes.", 0)) && !Instructions.hasFixedNumbers(plain("Bake for 45 minutes to 1 hour.", 0));
+        assert !Instructions.hasFixedNumbers(plain("Cuire entre 45 minutes et 1 heure.", 0)) && Instructions.hasFixedNumbers(plain("Bake for 45 minutes to 1 hour with 2 eggs.", 0));
+        // The lower end is also the wait to plan for.
+        assert waits("Marinate for 2 hours to 4 hours.").equals(Collections.singletonList("2 h")) : waits("Marinate for 2 hours to 4 hours.");
+        assert waits("Marinate for up to 4 hours.").isEmpty() && waits("Marinate for two hours.").equals(Collections.singletonList("2 h"));
+
+        // Numbers in words, in English, Slovenian and German.
+        assert seconds("Fry for five minutes.").equals(Collections.singletonList(300)) && seconds("Leave for two hours.").equals(Collections.singletonList(7200)) && seconds("FIVE MINUTES").equals(Collections.singletonList(300));
+        assert seconds("Bake for twenty-five minutes.").equals(Collections.singletonList(1500)) && seconds("Bake for twenty five minutes.").equals(Collections.singletonList(1500)) && seconds("Bake for thirty-one minutes.").equals(Collections.singletonList(1860));
+        assert seconds("Cook for five to ten minutes.").equals(Collections.singletonList(300)) && seconds("Cook for one to two minutes.").equals(Collections.singletonList(60)) && seconds("Bake for forty-five to fifty minutes.").equals(Collections.singletonList(2700));
+        assert seconds("Cook one or two minutes.").equals(Collections.singletonList(60)) && seconds("Cook between five and ten minutes.").equals(Collections.singletonList(300));
+        assert seconds("Roast for two hours and thirty minutes.").equals(Collections.singletonList(9000)) && seconds("Roast for 2 hours and thirty minutes.").equals(Collections.singletonList(9000));
+        assert seconds("Praži pet minut.").equals(Collections.singletonList(300)) && seconds("Pusti počivati dve uri.").equals(Collections.singletonList(7200)) && seconds("Kuhaj tri ure.").equals(Collections.singletonList(10800));
+        assert seconds("Kuhaj petinštirideset minut.").equals(Collections.singletonList(2700)) && seconds("Kuhaj 20 do petindvajset minut.").equals(Collections.singletonList(1200));
+        assert seconds("Kuhaj pet do deset minut.").equals(Collections.singletonList(300)) && seconds("Kuhaj eno do dve minuti.").equals(Collections.singletonList(60)) && seconds("Kuhaj pet ali šest minut.").equals(Collections.singletonList(300));
+        assert seconds("Kuhaj dve uri in pol.").equals(Collections.singletonList(9000)) && seconds("Kuhaj dve uri in trideset minut.").equals(Collections.singletonList(9000)) && seconds("Kuhaj eno uro in petnajst minut.").equals(Collections.singletonList(4500));
+        assert seconds("Po petih minutah obrni.").equals(Collections.singletonList(300)) && seconds("Po dveh urah odkrij.").equals(Collections.singletonList(7200)) && seconds("Štiri minute mešaj.").equals(Collections.singletonList(240));
+        assert seconds("Fünf Minuten kochen.").equals(Collections.singletonList(300)) && seconds("Fünfundzwanzig Minuten backen.").equals(Collections.singletonList(1500)) && seconds("Zweieinhalb Stunden kochen.").equals(Collections.singletonList(9000));
+        assert seconds("Ein bis zwei Minuten braten.").equals(Collections.singletonList(60)) && seconds("Nach einer Stunde wenden.").equals(Collections.singletonList(3600)) && seconds("Nach einer halben Stunde wenden.").equals(Collections.singletonList(1800));
+        assert seconds("Zwei Stunden und dreißig Minuten schmoren.").equals(Collections.singletonList(9000)) && seconds("Drei Minuten kochen, dann acht geben.").equals(Collections.singletonList(180));
+        assert "pet minut".equals(Durations.find("Praži pet minut.").get(0).text) && "twenty-five minutes".equals(Durations.find("Bake for twenty-five minutes.").get(0).text);
+        // "2 and a half hours" takes a plural, as "1 and 1/2" does.
+        assert seconds("Simmer for 2 and a half hours.").equals(Collections.singletonList(9000)) && seconds("Cook for one and a half hours.").equals(Collections.singletonList(5400)) && seconds("Cook for two and a half minutes.").equals(Collections.singletonList(150));
+        assert seconds("Simmer for one and a half to two hours.").equals(Collections.singletonList(5400)) && seconds("Simmer for two to two and a half hours.").equals(Collections.singletonList(7200));
+        assert seconds("Wait 1 and a half hour.").isEmpty();
+        // No number of its own: the end of a longer one, a word before a lone letter, a word that only looks like one, or none.
+        for (String text : new String[] {"Bake for fourty-five minutes.", "Bake for one hundred and twenty minutes.", "Bake for a hundred twenty minutes.", "Wait ten s.", "Wait five m and stir.", "Add the tens of minutes.",
+            "Use a five-minute rest.", "Divide the dough in two. Minutes later, shape it.", "Cook for a quarter of one hour.", "Cook for a couple of minutes.", "Kuhaj nekaj minut.", "Cook fıve minutes.", "Cook twenty-fıve minutes."}) {
+            assert seconds(text).isEmpty() : text + " " + seconds(text);
+        }
+        assert seconds("Roast 1 hour. Ten minutes before the end, baste.").equals(Arrays.asList(3600, 600));
+        // Past a full stop a number in words starts a sentence. Digits after a short form go on with it: "1 Std. 30 Min."
+        assert seconds("Roast 1 hr. Ten minutes later, turn.").equals(Arrays.asList(3600, 600)) && seconds("Roast 1 hr. 10 min.").equals(Collections.singletonList(4200));
+
+        // An hour or a minute in words goes on as a number and its unit do.
+        assert seconds("Bake for an hour and 20 minutes.").equals(Collections.singletonList(4800)) && seconds("Bake for one hour and 20 minutes.").equals(Collections.singletonList(4800));
+        assert seconds("Peci eno uro in 20 minut.").equals(Collections.singletonList(4800)) && seconds("Eine Stunde und 20 Minuten backen.").equals(Collections.singletonList(4800)) && seconds("Cuire une heure et 20 minutes.").equals(Collections.singletonList(4800));
+        assert seconds("Rest for an hour and a quarter.").equals(Collections.singletonList(4500)) && seconds("Bake for 1 hour and a quarter.").equals(Collections.singletonList(4500)) && seconds("Roast for an hour and a quarter until tender.").equals(Collections.singletonList(4500));
+        assert seconds("Kuhaj 1 uro in četrt.").equals(Collections.singletonList(4500)) && seconds("Cook for a minute and a half.").equals(Collections.singletonList(90));
+        assert seconds("Bake an hour and 10 minutes before the end.").equals(Arrays.asList(3600, 600));
+        assert "an hour and 20 minutes".equals(Durations.find("Bake for an hour and 20 minutes.").get(0).text);
+        // A quarter or a half of what is measured is none of the hour's.
+        assert seconds("Simmer 1 hour and a quarter cup of stock add.").equals(Collections.singletonList(3600)) && seconds("Simmer an hour and a half cup of stock add.").equals(Collections.singletonList(3600));
+        assert seconds("Simmer 1 hour and a half cup of stock add.").equals(Collections.singletonList(3600)) && seconds("Simmer an hour and a quarter of the stock add.").equals(Collections.singletonList(3600));
+        assert seconds("Kuhaj uro in četrt litra vode dolij.").equals(Collections.singletonList(3600)) && seconds("Kuhaj uro in četrt ure počivaj.").equals(Arrays.asList(3600, 900));
+        // Slovenian's hour and minute with no number.
+        assert seconds("Peci uro in 20 minut.").equals(Collections.singletonList(4800)) && seconds("Kuhaj uro in četrt.").equals(Collections.singletonList(4500)) && seconds("Kuhaj minuto in pol.").equals(Collections.singletonList(90));
+        assert seconds("Peci dobro uro.").equals(Collections.singletonList(3600)) && seconds("Pusti počivati uro ali dve.").equals(Collections.singletonList(3600)) && seconds("Kuhaj minuto ali dve.").equals(Collections.singletonList(60));
+        assert seconds("Peci 2 uri in uro počivaj.").equals(Arrays.asList(7200, 3600)) && seconds("Peci uro, 20 minut pokrito.").equals(Arrays.asList(3600, 1200));
+        assert seconds("Kuhaj uro in 10 minut pred koncem dodaj sir.").equals(Arrays.asList(3600, 600));
+        // The clock is no hour, a speed is no minute, and neither is the end of another word.
+        assert seconds("Kuhinjsko uro nastavi na 10 minut.").equals(Collections.singletonList(600)) && seconds("Nastavimo uro na 5 minut.").equals(Collections.singletonList(300));
+        assert seconds("Poglej na uro in počakaj 5 minut.").equals(Collections.singletonList(300)) && seconds("Mešaj s 120 obrati na minuto.").isEmpty();
+        assert seconds("Vklopi uro in peci 20 minut.").equals(Collections.singletonList(1200)) && seconds("Sproži uro.").isEmpty() && seconds("Poglej uro.").isEmpty();
+        assert seconds("Naredi kuro in 5 minut počakaj.").equals(Collections.singletonList(300));
+        // A number with a long run of spaces in it is read in one pass.
+        StringBuilder spaces = new StringBuilder("Peci 1");
+        for (int i = 0; i < 200_000; i++) spaces.append(' ');
+        long began = System.nanoTime();
+        assert seconds(spaces + "½ ure.").equals(Collections.singletonList(5400)) && seconds(spaces + " and a half hours.").equals(Collections.singletonList(5400));
+        assert System.nanoTime() - began < 5_000_000_000L : "slow: " + (System.nanoTime() - began) / 1_000_000 + " ms";
     }
 
     static void plainText() {

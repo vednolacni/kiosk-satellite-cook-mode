@@ -150,7 +150,9 @@ To mend a translation, send the changed words and say what was wrong with the ol
 
 `Durations` finds the times in a step's words, such as "bake for 25 minutes", and turns each into a timer to tap. `Hints` finds the oven's temperature and an overnight rest. Both read every language they know, whatever the Language setting says, because a French kitchen also cooks from English recipes.
 
-New words for them are a pull request of their own, and one that needs more care than a translation: a wrong length burns food. Each word comes with tests in `TextTest` for what must become a timer and for what must not, such as a time of day, an amount or a temperature. What is unclear stays plain text.
+New words for them are a pull request of their own, and one that needs more care than a translation: a wrong length burns food. A timer may ring early and never late, so a range or a choice of two times runs the shorter one, and a limit such as "up to 10 minutes" gets no timer. Each word comes with tests in `TextTest` for what must become a timer and for what must not, such as a time of day, an amount or a temperature. What is unclear stays plain text.
+
+Numbers in words, such as "five minutes", are read in English, Slovenian and German. The French ones are still open.
 
 ## Adding a recipe app
 

@@ -132,6 +132,11 @@ public final class MealieTest {
         assert MealieSource.seconds("1 Tag und 30 Minuten") == 24 * 3600 + 1800 && MealieSource.seconds("2 dl") == 0;
         assert MealieSource.seconds("") == 0 && MealieSource.seconds("quick") == 0 && MealieSource.seconds("1 ura in pol") == 5400 && MealieSource.seconds("P") == 0;
         assert MealieSource.minutes(1200, "1 hour") == 20 && MealieSource.minutes(null, "1 hour") == 60 && MealieSource.minutes(0, null) == 0 && MealieSource.minutes(20, "") == 1;
+        // A range is its lower end and not the sum of both, a limit is all the recipe says, and words count as numbers do.
+        assert MealieSource.seconds("45 minutes to 1 hour") == 2700 && MealieSource.seconds("30 min - 1 h") == 1800 && MealieSource.seconds("between 1 and 2 hours") == 3600;
+        assert MealieSource.seconds("up to 1 hour") == 3600 && MealieSource.seconds("največ 30 minut") == 1800 && MealieSource.seconds("30 minutes max") == 1800;
+        assert MealieSource.seconds("an hour and 20 minutes") == 4800 && MealieSource.seconds("two hours") == 7200 && MealieSource.seconds("1 day, up to 2 hours") == 26 * 3600;
+        assert MealieSource.seconds("20 minutes, up to 1 hour") == 1200 && MealieSource.seconds("uro in pol") == 5400;
         // Last made, with an offset or without one, which is UTC.
         assert Instant.parse("2026-11-17T18:00:00Z").equals(MealieSource.instant("2026-11-17T18:00:00"));
         assert Instant.parse("2026-11-17T17:00:00Z").equals(MealieSource.instant("2026-11-17T18:00:00+01:00")) && MealieSource.instant(null) == null;

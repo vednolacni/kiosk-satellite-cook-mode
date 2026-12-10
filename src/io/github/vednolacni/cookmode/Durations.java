@@ -14,10 +14,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Finds the durations a step's text mentions, such as "bake for 25 minutes", "kuhaj 10–15 min", "pol ure", "1½ ure" or
- * "1 Std. 30 Min.", so each one can become a timer. Knows English, Slovenian, German and French, all at once, whatever
- * language the plugin speaks. A wrong length burns food, so
- * what is unclear, such as a clock time, is left as plain text.
+ * Finds the durations a step's text mentions, such as "bake for 25 minutes", "kuhaj 10–15 min", "pol ure", "1½ ure",
+ * "five minutes" or "1 Std. 30 Min.", so each one can become a timer. Knows English, Slovenian, German and French, all
+ * at once, whatever language the plugin speaks. A wrong length burns food, so what is unclear, such as a clock time,
+ * is left as plain text, and so is a time that only sets a limit.
  */
 final class Durations {
     /** One duration in the text. A range such as 10–15 min times its lower end, the first moment to check. */
@@ -27,12 +27,26 @@ final class Durations {
         final int seconds;
         /** The words as written, such as "10–15 min". */
         final String text;
+        /**
+         * False for a time that is said and is no timer, since it would ring after the food is done: the limit of "up to 10
+         * minutes" and the upper end of "45 minutes to 1 hour".
+         */
+        final boolean timer;
 
         Found(int start, int end, int seconds, String text) {
+            this(start, end, seconds, text, true);
+        }
+
+        Found(int start, int end, int seconds, String text, boolean timer) {
             this.start = start;
             this.end = end;
             this.seconds = seconds;
             this.text = text;
+            this.timer = timer;
+        }
+
+        Found untimed() {
+            return new Found(start, end, seconds, text, false);
         }
     }
 
@@ -43,8 +57,56 @@ final class Durations {
     private static final String GLYPHS = "½¼¾⅓⅔";
     /** What may stand between a whole number and its fraction: 1-1/2 and 1 and 1/2. */
     private static final String JOIN = "[ \\t]*[-–][ \\t]*|[ \\t]+(?:and|in|und|et)[ \\t]+";
+
+    /**
+     * Numbers spelled out, as a recipe told in sentences has them: "five minutes", "pet minut", "fünf Minuten". English,
+     * Slovenian and German. French ones are not read yet.
+     */
+    private static final Map<String, Double> SPELLED = new LinkedHashMap<>();
+    private static final String ENGLISH_ONES = "one|two|three|four|five|six|seven|eight|nine";
+    private static final String ENGLISH_TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
+    private static final String SLOVENIAN_ONES = "ena|dva|tri|štiri|pet|šest|sedem|osem|devet";
+    private static final String SLOVENIAN_TEENS = "deset|enajst|dvanajst|trinajst|štirinajst|petnajst|šestnajst|sedemnajst|osemnajst|devetnajst";
+    private static final String SLOVENIAN_TENS = "dvajset|trideset|štirideset|petdeset|šestdeset|sedemdeset|osemdeset|devetdeset";
+    private static final String GERMAN_ONES = "ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun";
+    private static final String GERMAN_TENS = "zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig";
+    static {
+        counted(1, 1, ENGLISH_ONES + "|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen");
+        counted(20, 10, ENGLISH_TENS);
+        counted(1, 1, SLOVENIAN_ONES + "|" + SLOVENIAN_TEENS);
+        counted(20, 10, SLOVENIAN_TENS);
+        // An hour and a minute are feminine, and after "po" or "v" the number takes another form: "po petih minutah".
+        for (String one : new String[] {"eno", "ene", "eni"}) SPELLED.put(one, 1.0);
+        for (String two : new String[] {"dve", "dveh", "dvema"}) SPELLED.put(two, 2.0);
+        SPELLED.put("treh", 3.0);
+        SPELLED.put("štirih", 4.0);
+        for (String word : ("pet|šest|sedem|osem|devet|" + SLOVENIAN_TEENS + "|" + SLOVENIAN_TENS).split("\\|")) {
+            SPELLED.put(word.equals("sedem") ? "sedmih" : word.equals("osem") ? "osmih" : word + "ih", SPELLED.get(word));
+        }
+        counted(1, 1, GERMAN_ONES + "|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn");
+        counted(20, 10, GERMAN_TENS);
+        for (String one : new String[] {"eine", "einer"}) SPELLED.put(one, 1.0);
+        SPELLED.put("dreissig", 30.0);
+        SPELLED.put("anderthalb", 1.5);
+        SPELLED.put("eineinhalb", 1.5);
+        SPELLED.put("zweieinhalb", 2.5);
+        SPELLED.put("dreieinhalb", 3.5);
+        SPELLED.put("viereinhalb", 4.5);
+    }
+    /** "twenty-five", "petindvajset" and "fünfundzwanzig", whose two parts add up. */
+    private static final Pattern COMPOUND_PARTS = Pattern.compile(compounds("("), FLAGS);
+    /**
+     * A compound stands before its parts, or "twenty-five" would read as a range from twenty to five. Never the start of a
+     * longer word. The many words are tried only where a letter stands, which keeps a long text of anything else quick.
+     */
+    private static final String WORD = "(?=\\p{L})(?:" + compounds("(?:") + "|" + String.join("|", SPELLED.keySet()) + ")(?!\\p{L})";
+    /** "2 and a half hours" and "two and a half hours". Like "1 and 1/2", only a plural can follow it. */
+    private static final String AND_A_HALF_MORE = "[ \\t]+and[ \\t]+a[ \\t]+half(?!\\p{L})";
+    // What stands before it is short, so a number with a long run of spaces in it costs one pass and not one for each space.
+    private static final Pattern HALVED = Pattern.compile("(" + WHOLE + "|" + WORD + ")" + AND_A_HALF_MORE, FLAGS);
     // A longer number before a word or a hyphen is something else: "Segrej na 180 in 1/2 ure peci."
-    private static final String NUMBER = "(?:" + WHOLE + "[ \\t]*|[0-9]{1,2}(?:" + JOIN + "))?(?:[" + GLYPHS + "]|" + WHOLE + "[/⁄]" + WHOLE + ")|" + WHOLE + "(?:[.,]" + WHOLE + ")?";
+    private static final String NUMBER = "(?:" + WHOLE + "[ \\t]*|[0-9]{1,2}(?:" + JOIN + "))?(?:[" + GLYPHS + "]|" + WHOLE + "[/⁄]" + WHOLE + ")|" + WHOLE + "(?:[.,]" + WHOLE + ")?"
+        + "|" + WHOLE + AND_A_HALF_MORE + "|" + WORD + "(?:" + AND_A_HALF_MORE + ")?";
     // The whole part of a written fraction needs something after it, or 10/15 would read as 1 and 0/15.
     private static final Pattern NUMBER_PARTS = Pattern.compile("(?:(" + WHOLE + ")(?:[ \\t]+|" + JOIN + "))?(" + WHOLE + ")[/⁄](" + WHOLE + ")|(?:(" + WHOLE + ")(?:[ \\t]*|" + JOIN + "))?([" + GLYPHS + "])", FLAGS);
     /** The fractions anyone writes for a time. Any other pair is two numbers. */
@@ -68,7 +130,7 @@ final class Durations {
     private static final Pattern DURATION = Pattern.compile(
         "(?<![\\p{L}\\p{N}.,/⁄:])(" + NUMBER + ")(?:[ \\t]*(?:-|–|—|to|do|bis|à)[ \\t]*(" + NUMBER + "))?[ \\t]*(" + HOURS + "|" + MINUTES + "|" + SECONDS + ")(?!\\p{L})", FLAGS);
     /** A shorter part on the same line, as in "1 uro in 30 minut". A full stop or a joining word before it is checked apart. */
-    private static final Pattern SECOND_PART = Pattern.compile("(\\.)?[ \\t]*(?:(and|in|und|et)[ \\t]+)?(" + WHOLE + ")[ \\t]*(" + MINUTES + "|" + SECONDS + ")(?!\\p{L})", FLAGS);
+    private static final Pattern SECOND_PART = Pattern.compile("(\\.)?[ \\t]*(?:(and|in|und|et)[ \\t]+)?(" + WHOLE + "|" + WORD + ")[ \\t]*(" + MINUTES + "|" + SECONDS + ")(?!\\p{L})", FLAGS);
     /**
      * "Peci 2 h. 30 min pred koncem dodaj sir": a time counted back from the end is a timer of its own. After a joining word
      * only a named end splits it, since "1 hour and 30 minutes before serving" is one length. Past a full stop a new sentence
@@ -83,21 +145,37 @@ final class Durations {
      * time, which rings early and shows what it counted.
      */
     private static final String NOT_A_NOUN = "(?![ \\t]+(?:(?!(?:na|da|pa|za|če|ne|se|je|še|že|ga|vse|dlje|kasneje|pozneje|oziroma|počiva|vzhaja|kuha|peče|vre|krčka|ostane|miruje|marinira|\\p{L}+(?:ite|jte))(?!\\p{L}))\\p{L}*[ae]|l|dl|cl|ml|kg|dag|g|žl|kom)(?!\\p{L}))";
+    /** The same in English, where what is measured is named: "1 hour and a quarter cup of stock". */
+    private static final String NOT_A_MEASURE = "(?![ \\t]+(?:cups?|teaspoons?|tsp|tablespoons?|tbsp|pounds?|lbs?|ounces?|oz|sticks?|pints?|quarts?|gallons?|lit(?:er|re)s?|kilos?|kg|grams?|g|ml|dl|cl|l|of[ \\t]+(?:a|an|the))(?!\\p{L}))";
     /** Half a minute only as the last thing said: "10 minutes and a half cup of water" is ten minutes. */
     private static final Pattern CLAUSE_ENDS = Pattern.compile("[ \\t]*(?:[.,;:!?)]|\\r?\\n|$)");
-    private static final Pattern AND_A_HALF = Pattern.compile("[ \\t]+(?:in[ \\t]+pol" + NOT_A_NOUN + "|and[ \\t]+a[ \\t]+half|et[ \\t]+(?:1/2|½)(?![0-9/⁄])|et[ \\t]+demie(?![\\p{L}-])|et[ \\t]+demi(?=[ \\t]*(?:[.,;:!?)]|\\r?\\n|$)))(?!\\p{L})", FLAGS);
-    /** "1 heure et quart" is an hour and a quarter. Only hours take it, and "quart de litre" or "quart d'heure" is something else. */
-    private static final Pattern AND_A_QUARTER = Pattern.compile("[ \\t]+et[ \\t]+quart(?![\\p{L}-])(?![ \\t]+d(?:e|['’]))", FLAGS);
+    private static final Pattern AND_A_HALF = Pattern.compile("[ \\t]+(?:in[ \\t]+pol" + NOT_A_NOUN + "|and[ \\t]+a[ \\t]+half" + NOT_A_MEASURE + "|et[ \\t]+(?:1/2|½)(?![0-9/⁄])|et[ \\t]+demie(?![\\p{L}-])|et[ \\t]+demi(?=[ \\t]*(?:[.,;:!?)]|\\r?\\n|$)))(?!\\p{L})", FLAGS);
+    /**
+     * "1 heure et quart", "1 uro in četrt" and "1 hour and a quarter" are an hour and a quarter. Only hours take it, and
+     * "quart de litre", "quart d'heure", "četrt litra" or "a quarter cup" is something else.
+     */
+    private static final Pattern AND_A_QUARTER = Pattern.compile("[ \\t]+(?:et[ \\t]+quart(?![\\p{L}-])(?![ \\t]+d(?:e|['’]))|in[ \\t]+četrt(?!\\p{L})" + NOT_A_NOUN + "|and[ \\t]+a[ \\t]+quarter(?!\\p{L})" + NOT_A_MEASURE + ")", FLAGS);
     /** The minutes of 1h30, which name no unit of their own. */
     private static final Pattern GLUED_MINUTES = Pattern.compile("([0-9]{1,2})(?![\\p{L}0-9])");
     /** The minutes of "1 h 30", only where nothing else can be meant: not "1 h 30 g sira", "1 h 30 °C" or a numbered list after a full stop. */
     private static final Pattern BARE_MINUTES = Pattern.compile("[ \\t]+([0-5][0-9])(?=[ \\t]*(?:[.,;:!?)](?![0-9])|\\r?\\n|$)|[ \\t]+(?:pri|na|v|do(?![ \\t]*[0-9]++[ \\t]*+(?!min))|at|on|over|bei|auf|im|à|au|aux|en|sur|dans|de|d['’]|avant|puis|pour|environ|et|ou|maximum|max)(?!\\p{L}))", FLAGS);
     /** "ob 18 h" and "at 7 h" say when, not how long. */
     private static final Pattern CLOCK_BEFORE = Pattern.compile("(?:^|[^\\p{L}])(?:ob|at|um|à|vers|dès)[ \\t]+$", FLAGS);
-    /** "moins d'une heure" and "jusqu'à 10 minutes" give a limit, and a timer for it would ring after the food is done. */
-    private static final Pattern LIMIT_BEFORE = Pattern.compile("(?<!\\p{L})(?:moins[ \\t]+d(?:e[ \\t]+|['’])|pas[ \\t]+plus[ \\t]+d(?:e[ \\t]+|['’])|jusqu['’]à[ \\t]+|au[ \\t]+(?:maximum|plus)[ \\t]+|sans[ \\t]+dépasser[ \\t]+)$", FLAGS);
-    /** "10 minutes maximum" and "10 minutes au plus" say the same after the time. "max" and "maximum" are English words too, and mean the same there. */
-    private static final Pattern LIMIT_AFTER = Pattern.compile("[ \\t]*(?:maximum|max\\.?|au[ \\t]+(?:plus|maximum))(?!\\p{L})", FLAGS);
+    /**
+     * "up to 10 minutes", "največ 10 minut", "höchstens 10 Minuten" and "moins d'une heure" give a limit, and a timer for it
+     * would ring after the food is done. Slovenian's "do 25 min" stays a time, as it also ends "pri 180 do 25 min", and
+     * "blend on max 30 seconds" names a setting.
+     */
+    private static final Pattern LIMIT_BEFORE = Pattern.compile("(?<!\\p{L})(?:"
+        + "moins[ \\t]+d(?:e[ \\t]+|['’])|pas[ \\t]+plus[ \\t]+d(?:e[ \\t]+|['’])|jusqu['’]à[ \\t]+|au[ \\t]+(?:maximum|plus)[ \\t]+|sans[ \\t]+dépasser[ \\t]+"
+        + "|(?:up[ \\t]+to|(?:no|not)[ \\t]+(?:more|longer)[ \\t]+than|at[ \\t]+(?:the[ \\t]+)?most|(?:less|fewer)[ \\t]+than|under|(?:a[ \\t]+)?maximum[ \\t]+of|(?<!(?<!\\p{L})(?:on|auf|na)[ \\t]{1,3})(?:maximum|max\\.?))[ \\t]+"
+        + "|(?:največ(?:[ \\t]+do)?|najdlje|ne[ \\t]+(?:več|dlje)[ \\t]+(?:kot|od)|manj[ \\t]+(?:kot|od)|maksimalno|maks\\.?)[ \\t]+"
+        + "|(?:höchstens|maximal|bis[ \\t]+zu|nicht[ \\t]+(?:länger|mehr)[ \\t]+als|weniger[ \\t]+als|unter)[ \\t]+"
+        + ")$", FLAGS);
+    /** How far back a limit's words reach: "nicht länger als " is the longest. */
+    private static final int LIMIT_REACH = 24;
+    /** "10 minutes maximum", "10 minutes at most" and "10 minutes au plus" say the same after the time. */
+    private static final Pattern LIMIT_AFTER = Pattern.compile("[ \\t]*(?:maximum|max\\.?|au[ \\t]+(?:plus|maximum)|at[ \\t]+(?:the[ \\t]+)?most|največ|höchstens)(?!\\p{L})", FLAGS);
     /** Hours of the afternoon and evening after avant, après and pour are a time of day: "prêt pour 20 h". */
     private static final Pattern LATE_CLOCK_BEFORE = Pattern.compile("(?:^|[^\\p{L}])(?:pour|avant|après)[ \\t]+$", FLAGS);
     /** "de 12 h à 14 h" and "entre 12 h et 14 h" open and close, when they are not hours of waiting: from 7 on it is a clock. */
@@ -105,13 +183,27 @@ final class Durations {
     private static final Pattern DE_BEFORE = Pattern.compile("(?:^|[^\\p{L}])(?:de|entre)[ \\t]+$", FLAGS);
     /** The hour that closes "entre 12 h et 14 h" or "entre 23 h et 1 h", when the opening one is a clock. */
     private static final Pattern CLOCK_SPAN_BEFORE = Pattern.compile("(?:^|[^\\p{L}])entre[ \\t]+([0-9]{1,2})(?:[ \\t]*h|[ \\t]+heures?)(?:[ \\t]*[0-5][0-9])?[ \\t]+et[ \\t]+$", FLAGS);
-    /** "entre 1 h 15 et 1 h 30": each end is a time of its own, and like a range only the lower one is timed. */
-    private static final Pattern ENTRE_BEFORE = Pattern.compile("(?:^|[^\\p{L}])entre[ \\t]+$", FLAGS);
-    private static final Pattern ET_BETWEEN = Pattern.compile("[ \\t]+et[ \\t]+", FLAGS);
+    /** The words that open a choice of two times, that join its ends and that stand between two of them: "between 10 and 15 minutes", "10 ali 15 minut". */
+    private static final String BETWEEN = "entre|between|med|zwischen";
+    private static final String AND = "et|and|in|und";
+    private static final String OR = "ou|or|ali|oder";
+    /** "entre 1 h 15 et 1 h 30", "between 45 minutes and 1 hour": each end is a time of its own, and like a range only the lower one is timed. */
+    private static final Pattern ENTRE_BEFORE = Pattern.compile("(?:^|[^\\p{L}])(?:" + BETWEEN + ")[ \\t]+$", FLAGS);
+    private static final Pattern ET_BETWEEN = Pattern.compile("[ \\t]+(?:" + AND + ")[ \\t]+", FLAGS);
+    /** "45 minutes to 1 hour" and "30 sekund do 1 minute": a range whose ends each name their unit. */
+    private static final Pattern RANGE_WORD = Pattern.compile("[ \\t]+(?:to|do|bis|à)[ \\t]+", FLAGS);
+    /** "45 min – 1 h" is one too. Between two times of one unit a dash mostly parts two things: "Sear 10 minutes - 30 minutes in the oven". */
+    private static final Pattern RANGE_DASH = Pattern.compile("[ \\t]*[-–—][ \\t]*");
+    /** How far back the word that opens "zwischen 45 Minuten und 1 Stunde" reaches, with the space after it and what stands before it. */
+    private static final int BETWEEN_REACH = 12;
+    /** The end of "a hundred and twenty minutes" is not its number. */
+    private static final Pattern HUNDRED_BEFORE = Pattern.compile("(?<!\\p{L})(?:hundred(?:[ \\t]+and)?|sto|hundert)[ \\t]+$", FLAGS);
+    /** "kuhinjsko uro nastavi na 10 minut", "vklopi uro" and "poglej na uro" name the clock, not an hour, and "na minuto" is a speed. */
+    private static final Pattern CLOCK_NAMED_BEFORE = Pattern.compile("(?<!\\p{L})(?:na|kuhinjsko|nastav\\p{L}*|navij\\p{L}*|navit\\p{L}*|naravna\\p{L}*|vklop\\p{L}*|vključ\\p{L}*|sproži\\p{L}*|pogle\\p{L}*)[ \\t]+$", FLAGS);
     /** "à 8 heures du matin" says when. */
     private static final Pattern CLOCK_AFTER = Pattern.compile("[ \\t]*(?:du[ \\t]+(?:matin|soir)|de[ \\t]+l['’]après-midi|de[ \\t]+la[ \\t]+nuit|pile|tapantes?|précises?)(?!\\p{L})", FLAGS);
-    /** "entre 10 et 15 minutes" and "10 ou 15 minutes" name a choice, which times its lower end like a range. */
-    private static final Pattern CHOICE_BEFORE = Pattern.compile("(?<![\\p{L}\\p{N}.,/⁄:])(?:entre[ \\t]+(" + NUMBER + ")[ \\t]+et|(" + NUMBER + ")[ \\t]+ou)[ \\t]+$", FLAGS);
+    /** "entre 10 et 15 minutes", "between 10 and 15 minutes" and "10 ali 15 minut" name a choice, which times its lower end like a range. */
+    private static final Pattern CHOICE_BEFORE = Pattern.compile("(?<![\\p{L}\\p{N}.,/⁄:])(?:(?:" + BETWEEN + ")[ \\t]+(" + NUMBER + ")[ \\t]+(?:" + AND + ")|(" + NUMBER + ")[ \\t]+(?:" + OR + "))[ \\t]+$", FLAGS);
     /** "18.30 h" is half past six in the evening, and "1.30 h" may be a clock's way of writing an hour and a half, or not. */
     private static final Pattern CLOCK_TIME = Pattern.compile("(?:[4-9]|[1-2][0-9])\\.[0-9]{2}|[0-3][.,](?:15|30|45)");
     /** A lone letter before an apostrophe starts a word: "Ajouter 2 s’il en faut", "mettre 5 m’en". */
@@ -145,10 +237,14 @@ final class Durations {
         PHRASES.put("pol minute", 30);
         PHRASES.put("pol ure", 1800);
         PHRASES.put("eno uro", 3600);
+        // An hour and a minute with no number, as in "peci uro in 20 minut" and "še minuto ali dve".
+        PHRASES.put("minuto", 60);
+        PHRASES.put("uro", 3600);
         PHRASES.put("dreiviertelstunde", 2700);
         PHRASES.put("eineinhalb stunden", 5400);
         PHRASES.put("anderthalb stunden", 5400);
         PHRASES.put("viertelstunde", 900);
+        PHRASES.put("halben stunde", 1800);
         PHRASES.put("halbe stunde", 1800);
         PHRASES.put("eine stunde", 3600);
         PHRASES.put("eine minute", 60);
@@ -168,6 +264,10 @@ final class Durations {
     }
     /** The French phrases an hour long or more, which may also be a time of day: "à une heure et demie". */
     private static final Set<String> FRENCH_HOURS = new HashSet<>(Arrays.asList("une heure et demie", "une heure et quart", "une heure"));
+    /** One hour or one minute and nothing more, which may go on as a number and its unit do: "an hour and 20 minutes", "uro in četrt". */
+    private static final Set<String> ONE_UNIT = new HashSet<>(Arrays.asList("one minute", "one hour", "a minute", "an hour", "eno minuto", "eno uro", "minuto", "uro", "eine stunde", "eine minute", "une minute", "une heure"));
+    /** The hour and the minute with no number before them. */
+    private static final Set<String> BARE = new HashSet<>(Arrays.asList("minuto", "uro"));
     private static final Pattern PHRASE = phrasePattern();
     /**
      * A phrase is part of something longer: "½ an hour" is no hour, and "dve in pol ure" is no half hour. What the table
@@ -189,16 +289,47 @@ final class Durations {
             if (names.length() > 0) names.append('|');
             names.append(phrase.replace(" ", "[ \\t]+").replace("'", "['’]"));
             if (phrase.endsWith(" pol")) names.append(NOT_A_NOUN);
+            if (phrase.endsWith(" and a half")) names.append(NOT_A_MEASURE);
         }
         return Pattern.compile("(?<![\\p{L}\\p{N}])(?:" + names + ")(?!\\p{L})", FLAGS);
     }
 
+    private static void counted(int from, int step, String words) {
+        int value = from;
+        for (String word : words.split("\\|")) {
+            SPELLED.put(word, (double) value);
+            value += step;
+        }
+    }
+
+    /** The compound numbers of the three languages, with each part in a group that opens as said. */
+    private static String compounds(String open) {
+        return open + ENGLISH_TENS + ")[- ]" + open + ENGLISH_ONES + ")"
+            + "|" + open + SLOVENIAN_ONES + ")in" + open + SLOVENIAN_TENS + ")(?:ih)?"
+            + "|" + open + GERMAN_ONES + ")und" + open + GERMAN_TENS + "|dreissig)";
+    }
+
+    /** The durations to offer a timer for. */
     static List<Found> find(String text) {
         return find(text, MAX_SECONDS);
     }
 
     /** The same for what can use a longer wait than a timer runs. */
     static List<Found> find(String original, int most) {
+        List<Found> timers = new ArrayList<>();
+        for (Found one : said(original, most)) {
+            if (one.timer) timers.add(one);
+        }
+        return timers;
+    }
+
+    /** Every duration the text says, also a limit and the upper end of a range, which are no timers. This tells a time from an amount. */
+    static List<Found> said(String text) {
+        return said(text, MAX_SECONDS);
+    }
+
+    /** The same for what can use a longer wait than a timer runs. */
+    static List<Found> said(String original, int most) {
         List<Found> found = new ArrayList<>();
         if (original == null || original.isEmpty()) return found;
         // French sets a no-break space between a number and its unit. Each stands for one space, so places stay the same.
@@ -210,26 +341,95 @@ final class Durations {
         }
         Matcher phrase = PHRASE.matcher(text);
         while (phrase.find()) {
-            if (LONGER_BEFORE.matcher(text.substring(Math.max(0, phrase.start() - 24), phrase.start())).find()) continue;
-            String key = phrase.group().toLowerCase(Locale.ROOT).replaceAll("[ \\t]+", " ").replace('’', '\'');
-            Integer seconds = PHRASES.get(key);
-            if (LIMIT_BEFORE.matcher(text.substring(Math.max(0, phrase.start() - 20), phrase.start())).find() || lookingAt(LIMIT_AFTER, text, phrase.end()) != null) continue;
-            if (FRENCH_HOURS.contains(key) && (CLOCK_BEFORE.matcher(text.substring(Math.max(0, phrase.start() - 8), phrase.start())).find() || lookingAt(CLOCK_AFTER, text, phrase.end()) != null)) continue;
-            if (seconds != null) found.add(new Found(phrase.start(), phrase.end(), seconds, phrase.group()));
+            Found one = phrased(text, phrase, most);
+            if (one != null) found.add(one);
         }
+        // A number and its unit come before a phrase that starts in the same place, as "eno uro" is both.
         Collections.sort(found, (a, b) -> Integer.compare(a.start, b.start));
         List<Found> apart = new ArrayList<>();
         int end = 0;
-        boolean entre = false;
+        boolean between = false;
+        Found last = null;
         for (Found one : found) {
             if (one.start < end) continue;
-            // The upper end of "entre 1 h 15 et 1 h 30" rings too late, so it stays text.
-            boolean upper = entre && ET_BETWEEN.matcher(text.substring(end, one.start)).matches();
-            entre = !upper && ENTRE_BEFORE.matcher(text.substring(Math.max(0, one.start - 8), one.start)).find();
+            // The upper end of "entre 1 h 15 et 1 h 30" or of "45 minutes to 1 hour" rings too late, so it is no timer. A range
+            // rises, and one written with a dash goes from one unit up to the next.
+            String gap = text.substring(end, one.start);
+            boolean rises = last != null && one.seconds > last.seconds;
+            boolean nextUnit = rises && (last.seconds < 60 && one.seconds >= 60 || last.seconds < 3600 && one.seconds >= 3600);
+            boolean upper = last != null && (between && ET_BETWEEN.matcher(gap).matches() || rises && RANGE_WORD.matcher(gap).matches() || nextUnit && RANGE_DASH.matcher(gap).matches());
+            between = !upper && ENTRE_BEFORE.matcher(text.substring(Math.max(0, one.start - BETWEEN_REACH), one.start)).find();
             end = one.end;
-            if (!upper) apart.add(one);
+            last = one;
+            apart.add(upper ? one.untimed() : one);
         }
         return apart;
+    }
+
+    /** A duration in words alone, such as "half an hour" or "uro in pol", and what it goes on with. */
+    private static Found phrased(String text, Matcher phrase, int most) {
+        int start = phrase.start();
+        if (LONGER_BEFORE.matcher(text.substring(Math.max(0, start - 24), start)).find()) return null;
+        String key = phrase.group().toLowerCase(Locale.ROOT).replaceAll("[ \\t]+", " ").replace('’', '\'');
+        Integer seconds = PHRASES.get(key);
+        if (seconds == null) return null;
+        if (FRENCH_HOURS.contains(key) && (CLOCK_BEFORE.matcher(text.substring(Math.max(0, start - 8), start)).find() || lookingAt(CLOCK_AFTER, text, phrase.end()) != null)) return null;
+        if (BARE.contains(key) && CLOCK_NAMED_BEFORE.matcher(text.substring(Math.max(0, start - 16), start)).find()) return null;
+        boolean limit = LIMIT_BEFORE.matcher(text.substring(Math.max(0, start - LIMIT_REACH), start)).find() || lookingAt(LIMIT_AFTER, text, phrase.end()) != null;
+        int end = phrase.end();
+        double total = seconds;
+        if (ONE_UNIT.contains(key)) {
+            boolean between = ENTRE_BEFORE.matcher(text.substring(Math.max(0, start - BETWEEN_REACH), start)).find();
+            Rest rest = rest(text, end, seconds, null, between);
+            if (rest != null) {
+                total += rest.seconds;
+                end = rest.end;
+                limit |= lookingAt(LIMIT_AFTER, text, end) != null;
+            }
+        }
+        if (total > most) return null;
+        return new Found(start, end, (int) Math.round(total), text.substring(start, end), !limit);
+    }
+
+    /** What a duration goes on with after its first unit. */
+    private static final class Rest {
+        final double seconds;
+        final int end;
+
+        Rest(double seconds, int end) {
+            this.seconds = seconds;
+            this.end = end;
+        }
+    }
+
+    /**
+     * The rest of a duration: the 30 of "1 h 30", the half of "2 uri in pol", the minutes of "an hour and 20 minutes". unit is
+     * the unit as written, or null after a phrase such as "an hour", which takes no bare minutes. After "between" a joining
+     * word starts the upper end, as in "between 1 hour and 90 minutes", unless that end comes after it: "between 1 hour and
+     * 30 minutes and 2 hours".
+     */
+    private static Rest rest(String text, int end, int first, String unit, boolean between) {
+        Matcher glued = "h".equals(unit) ? lookingAt(GLUED_MINUTES, text, end) : null;
+        Matcher half = first >= 60 ? lookingAt(AND_A_HALF, text, end) : null;
+        Matcher quarter = first == 3600 ? lookingAt(AND_A_QUARTER, text, end) : null;
+        if (first == 60 && half != null && lookingAt(CLAUSE_ENDS, text, half.end()) == null) half = null;
+        Matcher second = lookingAt(SECOND_PART, text, end);
+        Matcher bare = first == 3600 && unit != null ? lookingAt(BARE_MINUTES, text, end) : null;
+        boolean joined = second != null && second.group(1) == null && second.group(2) != null;
+        boolean ownTime = second != null && (second.group(1) != null && lookingAt(FROM_THE_END, text, second.end()) != null || joined && lookingAt(BEFORE_THE_END, text, second.end()) != null || joined && between && lookingAt(ET_BETWEEN, text, second.end()) == null);
+        if (glued != null) return new Rest(Integer.parseInt(glued.group(1)) * 60, glued.end());
+        if (half != null) return new Rest(first / 2.0, half.end());
+        if (quarter != null) return new Rest(900, quarter.end());
+        // Only a smaller unit belongs to the first, and past a full stop only digits after a short form:
+        // "Peci 30 minut. 10 minut pred koncem dodaj sir." is two timers, and so is "Roast 1 hr. Ten minutes later, turn."
+        boolean inWords = second != null && Character.isLetter(second.group(3).charAt(0));
+        if (second != null && !ownTime && unit(second.group(4)) < first && (second.group(1) == null || !inWords && unit != null && ABBREVIATIONS.contains(unit.toLowerCase(Locale.ROOT)))) {
+            double more = value(second.group(3));
+            boolean lone = inWords && second.group(4).length() == 1;
+            if (!Double.isNaN(more) && !lone) return new Rest(more * unit(second.group(4)), second.end());
+        }
+        if (bare != null) return new Rest(Integer.parseInt(bare.group(1)) * 60, bare.end(1));
+        return null;
     }
 
     private static Found numbered(String text, Matcher matcher, int most) {
@@ -246,11 +446,17 @@ final class Durations {
         int first = unit(unit);
         int end = matcher.end();
         boolean loose = JOINED_LOOSELY.matcher(matcher.group(1)).matches() || matcher.group(2) != null && JOINED_LOOSELY.matcher(matcher.group(2)).matches();
-        if (loose && !ONLY_AFTER_MANY.contains(unit.toLowerCase(Locale.ROOT))) return null;
+        boolean halved = HALVED.matcher(matcher.group(1)).matches() || matcher.group(2) != null && HALVED.matcher(matcher.group(2)).matches();
+        if ((loose || halved) && !ONLY_AFTER_MANY.contains(unit.toLowerCase(Locale.ROOT))) return null;
+        // After a number in words a lone letter is no unit, and the end of "forty-five" or of "a hundred and twenty" is not the number.
+        boolean spelled = Character.isLetter(number.charAt(0));
+        if ((spelled || upper != null && Character.isLetter(upper.charAt(0))) && unit.length() == 1) return null;
+        if (spelled && start > 0 && "-–—".indexOf(text.charAt(start - 1)) >= 0) return null;
+        if (spelled && HUNDRED_BEFORE.matcher(text.substring(Math.max(0, start - 16), start)).find()) return null;
         if (first == 3600 && CLOCK_TIME.matcher(number).matches()) return null;
         if (first == 3600 && CLOCK_BEFORE.matcher(text.substring(Math.max(0, start - 8), start)).find()) return null;
         if (first == 3600 && lookingAt(CLOCK_AFTER, text, end) != null) return null;
-        if (LIMIT_BEFORE.matcher(text.substring(Math.max(0, start - 20), start)).find() || lookingAt(LIMIT_AFTER, text, end) != null) return null;
+        boolean limit = LIMIT_BEFORE.matcher(text.substring(Math.max(0, start - LIMIT_REACH), start)).find() || lookingAt(LIMIT_AFTER, text, end) != null;
         if (first == 3600 && unit.equalsIgnoreCase("h") && value(number) >= 13 && value(number) <= 23 && LATE_CLOCK_BEFORE.matcher(text.substring(Math.max(0, start - 8), start)).find()) return null;
         Matcher opening = first == 3600 && upper == null ? CLOCK_SPAN_BEFORE.matcher(text.substring(Math.max(0, start - 24), start)) : null;
         if (opening != null && opening.find() && Integer.parseInt(opening.group(1)) >= 7) return null;
@@ -260,59 +466,43 @@ final class Durations {
         if (unit.equals("s") && lookingAt(WITH_SOMETHING, text, end) != null) return null;
         double value = value(number);
         if (Double.isNaN(value)) return null;
-        // "entre 10 et 15 minutes" times 10, as "10 à 15 minutes" does, and never 15.
+        // "eno uro" is also a phrase, and like one it may be part of something longer.
+        if (spelled && value == 1 && upper == null && LONGER_BEFORE.matcher(text.substring(Math.max(0, start - 24), start)).find()) return null;
+        boolean between = upper == null && ENTRE_BEFORE.matcher(text.substring(Math.max(0, start - BETWEEN_REACH), start)).find();
+        // "entre 10 et 15 minutes" and "10 or 15 minutes" time 10, as "10 à 15 minutes" does, and never 15.
         boolean chosen = false;
         Matcher choice = upper == null ? CHOICE_BEFORE.matcher(text.substring(Math.max(0, start - 40), start)) : null;
         if (choice != null && choice.find()) {
-            double lower = value(choice.group(1) != null ? choice.group(1) : choice.group(2));
+            String other = choice.group(1) != null ? choice.group(1) : choice.group(2);
+            double lower = value(other);
             if (Double.isNaN(lower)) return null;
+            if (Character.isLetter(other.charAt(0)) && unit.length() == 1) return null;
             if (lower <= value) {
                 value = lower;
                 start = Math.max(0, start - 40) + choice.start();
                 chosen = true;
+                limit |= LIMIT_BEFORE.matcher(text.substring(Math.max(0, start - LIMIT_REACH), start)).find();
             }
         }
         // "Peci na 200,30 min" is a temperature and a time with the space left out, not 200 and a bit minutes.
         if (first < 3600 && value >= 100 && (number.indexOf('.') >= 0 || number.indexOf(',') >= 0)) return null;
         double seconds = value * first;
         // A range times its lower end alone.
-        if (upper == null) {
-            Matcher glued = unit.equals("h") ? lookingAt(GLUED_MINUTES, text, end) : null;
-            Matcher half = first >= 60 ? lookingAt(AND_A_HALF, text, end) : null;
-            Matcher quarter = first == 3600 ? lookingAt(AND_A_QUARTER, text, end) : null;
-            if (first == 60 && half != null && lookingAt(CLAUSE_ENDS, text, half.end()) == null) half = null;
-            Matcher second = lookingAt(SECOND_PART, text, end);
-            Matcher bare = first == 3600 ? lookingAt(BARE_MINUTES, text, end) : null;
-            boolean ownTime = second != null && (second.group(1) != null && lookingAt(FROM_THE_END, text, second.end()) != null || second.group(1) == null && second.group(2) != null && lookingAt(BEFORE_THE_END, text, second.end()) != null);
-            if (glued != null) {
-                seconds += Integer.parseInt(glued.group(1)) * 60;
-                end = glued.end();
-            } else if (half != null) {
-                seconds += first / 2.0;
-                end = half.end();
-            } else if (quarter != null) {
-                seconds += 900;
-                end = quarter.end();
-            } else if (second != null && !ownTime && unit(second.group(4)) < first && (second.group(1) == null || ABBREVIATIONS.contains(unit.toLowerCase(Locale.ROOT)))) {
-                // Only a smaller unit belongs to the first, and past a full stop only after a short form:
-                // "Peci 30 minut. 10 minut pred koncem dodaj sir." is two timers.
-                seconds += Integer.parseInt(second.group(3)) * unit(second.group(4));
-                end = second.end();
-            } else if (bare != null) {
-                seconds += Integer.parseInt(bare.group(1)) * 60;
-                end = bare.end(1);
-            }
+        Rest rest = upper == null ? rest(text, end, first, unit, between) : null;
+        if (rest != null) {
+            seconds += rest.seconds;
+            end = rest.end;
         }
         // "entre 1 et 2 h 30" times the 1 alone: the 30 belongs to the upper end.
         if (chosen) seconds = value * first;
         // The limit may come after the whole of it: "1 heure et 30 minutes maximum", "1 h 30 max".
-        if (lookingAt(LIMIT_AFTER, text, end) != null) return null;
+        limit |= lookingAt(LIMIT_AFTER, text, end) != null;
         // Past a day only a whole number before a plural counts: "48 ur", not an oven's "180 uro in pol".
         if (seconds > MAX_SECONDS && (value != Math.floor(value) || !(unit.equalsIgnoreCase("h") || unit.equalsIgnoreCase("hr") || unit.equalsIgnoreCase("std") || ONLY_AFTER_MANY.contains(unit.toLowerCase(Locale.ROOT))))) return null;
         if (seconds > most) return null;
         int total = (int) Math.round(seconds);
         if (total <= 0) return null;
-        return new Found(start, end, total, text.substring(start, end).trim());
+        return new Found(start, end, total, text.substring(start, end).trim(), !limit);
     }
 
     private static Matcher lookingAt(Pattern pattern, String text, int from) {
@@ -333,8 +523,28 @@ final class Durations {
         return String.format(Locale.ROOT, "%d:%02d", minutes, rest);
     }
 
+    /** The value of a number spelled out, such as "five", "twenty-five" or "petindvajset", or NaN. */
+    private static double spelled(String number) {
+        String word = number.toLowerCase(Locale.ROOT);
+        Double known = SPELLED.get(word);
+        if (known != null) return known;
+        Matcher parts = COMPOUND_PARTS.matcher(word);
+        if (!parts.matches()) return Double.NaN;
+        for (int group = 1; group < parts.groupCount(); group += 2) {
+            if (parts.group(group) == null) continue;
+            // Letters that only fold onto these ones match the pattern and are in no table.
+            Double one = SPELLED.get(parts.group(group));
+            Double other = SPELLED.get(parts.group(group + 1));
+            return one == null || other == null ? Double.NaN : one + other;
+        }
+        return Double.NaN;
+    }
+
     /** The number's value, or NaN when it has none, as with 1/0. */
     private static double value(String number) {
+        Matcher halved = HALVED.matcher(number);
+        if (halved.matches()) return value(halved.group(1)) + 0.5;
+        if (Character.isLetter(number.charAt(0))) return spelled(number);
         Matcher parts = NUMBER_PARTS.matcher(number);
         try {
             if (!parts.matches()) return Double.parseDouble(number.replace(',', '.'));

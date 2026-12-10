@@ -574,7 +574,8 @@ final class MealieSource implements RecipeSource {
 
     /**
      * The seconds a time written as text says: "1 day 2 hours", "1 hour 30 minutes", "45 min", "1½ ure" or "PT20M". A
-     * number alone is minutes, as Mealie's form asks for them.
+     * number alone is minutes, as Mealie's form asks for them. "45 minutes to 1 hour" is its lower end, as on a timer, and
+     * "up to 1 hour" is the hour, since it is all the recipe says.
      */
     static long seconds(String words) {
         String text = words == null ? "" : words.trim();
@@ -595,7 +596,13 @@ final class MealieSource implements RecipeSource {
             days.appendReplacement(rest, " ");
         }
         days.appendTail(rest);
-        for (Durations.Found found : Durations.find(rest.toString(), (int) (MINUTES_MOST * 60))) total += found.seconds;
+        long timed = 0;
+        long limit = 0;
+        for (Durations.Found found : Durations.said(rest.toString(), (int) (MINUTES_MOST * 60))) {
+            if (found.timer) timed += found.seconds;
+            else if (limit == 0) limit = found.seconds;
+        }
+        total += timed > 0 ? timed : limit;
         return Math.min(total, MINUTES_MOST * 60);
     }
 
