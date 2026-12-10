@@ -56,6 +56,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -265,7 +266,7 @@ public final class ViewsTest {
                 exchange.close();
                 return;
             }
-            byte[] photo = foodPhotos ? food(name) : null;
+            byte[] photo = "906".equals(name) ? sideways() : foodPhotos ? food(name) : null;
             byte[] body = photo != null ? photo : picture(name.isEmpty() ? 0 : Integer.parseInt(name));
             exchange.sendResponseHeaders(200, body.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -2557,6 +2558,190 @@ public final class ViewsTest {
         tapChip(step);
         advance(3);
         shot("step");
+    }
+
+    // A step's own photos, as Mealie keeps them.
+
+    /**
+     * A recipe with photos in its steps: one beside the words, two, a step that is only its photo, and a step with none.
+     * first is the address of the first step's photo.
+     */
+    private Recipe photographed(String first) {
+        String mark = String.valueOf(Recipe.PICTURE);
+        List<Recipe.Ingredient> none = Collections.emptyList();
+        return new Recipe("1", "Goveji golaž", "", kitchen.pictures + "/1.png", 4, "", 30, 120, "", "", Arrays.asList(
+            new Recipe.Step("", "Čebulo drobno nasekljaj in jo praži 10 minut, da lepo porumeni." + mark, Recipe.Format.MARKDOWN, none, 0, Collections.singletonList(first)),
+            new Recipe.Step("", "Dodaj meso in papriko." + mark + "\n\n" + mark, Recipe.Format.MARKDOWN, none, 0, Arrays.asList(kitchen.pictures + "/32.png", kitchen.pictures + "/33.png")),
+            new Recipe.Step("", mark, Recipe.Format.MARKDOWN, none, 0, Collections.singletonList(kitchen.pictures + "/34.png")),
+            new Recipe.Step("", "Postrezi s polento.", Recipe.Format.MARKDOWN, none, 0)));
+    }
+
+    /** The photos the step on the screen shows, in their order. */
+    private List<ImageView> stepPhotos() {
+        List<ImageView> found = new ArrayList<>();
+        stepPhotos(content, found);
+        return found;
+    }
+
+    private static void stepPhotos(View view, List<ImageView> found) {
+        if (view.getVisibility() != View.VISIBLE) return;
+        if (view instanceof ImageView && view.getParent() instanceof StepPhotos) found.add((ImageView) view);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) stepPhotos(group.getChildAt(i), found);
+        }
+    }
+
+    /** Where a view is on the screen: its left, top, right and bottom. */
+    private float[] frame(View view) {
+        float[] at = center(view);
+        return new float[] {at[0] - view.getWidth() / 2f, at[1] - view.getHeight() / 2f, at[0] + view.getWidth() / 2f, at[1] + view.getHeight() / 2f};
+    }
+
+    /** Here, whole on the screen, large enough to tell something from, and in the picture's own shape, so none of it is cut away. */
+    private void assertWholePhoto(ImageView photo, int pictureWidth, int pictureHeight) {
+        assertNotNull("the photo has come", photo.getDrawable());
+        float[] at = frame(photo);
+        assertTrue("the photo is on the screen", at[0] >= 0 && at[1] >= 0 && at[2] <= content.getWidth() && at[3] <= content.getHeight());
+        assertTrue("the photo is large enough to tell something from: " + photo.getWidth() + " x " + photo.getHeight(),
+            photo.getWidth() >= theme.px(120) && photo.getHeight() >= theme.px(90));
+        assertEquals("the photo keeps its shape", (double) pictureWidth / pictureHeight, (double) photo.getWidth() / photo.getHeight(), 0.02);
+        assertEquals("TalkBack has nothing to say of it", View.IMPORTANT_FOR_ACCESSIBILITY_NO, photo.getImportantForAccessibility());
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aStepShowsItsPhotosBesideItsWords() {
+        begin("photos", true, settings("Slovenščina"));
+        kitchen.put(photographed(kitchen.pictures + "/31.png"));
+        open();
+        tap(find("Goveji golaž"));
+        tap(find(s.startCooking));
+        TextView words = containing("Čebulo drobno");
+        assertNotNull(words);
+        assertEquals("the words hold no trace of the photo", -1, words.getText().toString().indexOf(Recipe.PICTURE));
+        List<ImageView> photos = stepPhotos();
+        assertEquals(1, photos.size());
+        assertWholePhoto(photos.get(0), 640, 400);
+        assertTrue("the photo stands beside the words", frame(photos.get(0))[0] >= frame(enclosingScroll(words))[2]);
+        int beside = photos.get(0).getWidth();
+        shot("beside");
+
+        // With the ingredients open the step has less room, and its photo goes where it shows larger.
+        tap(described(s.ingredients));
+        photos = stepPhotos();
+        assertEquals(1, photos.size());
+        assertWholePhoto(photos.get(0), 640, 400);
+        assertTrue("less room, a smaller photo", photos.get(0).getWidth() < beside);
+        shot("beside-list");
+        tap(described(s.ingredients));
+        photos = stepPhotos();
+        assertWholePhoto(photos.get(0), 640, 400);
+        assertEquals("the room it had, the size it had", beside, photos.get(0).getWidth());
+        assertEquals("fetched once, whatever its room", 1, Collections.frequency(picturesAsked, "31"));
+        // The time in the words is still a timer to tap, with a photo beside them.
+        words = containing("Čebulo drobno");
+        tapChip(words);
+        assertEquals(1, cook.timers().size());
+
+        // Two photos share the room, each whole.
+        later(400);
+        tap(find(s.nextStep));
+        assertNotNull(find("2 / 4"));
+        photos = stepPhotos();
+        assertEquals(2, photos.size());
+        for (ImageView photo : photos) assertWholePhoto(photo, 640, 400);
+        float[] one = frame(photos.get(0));
+        float[] two = frame(photos.get(1));
+        assertTrue("the photos stand apart", one[3] <= two[1] || one[2] <= two[0]);
+        shot("two");
+
+        // A step that is only its photo gives it the words' room too.
+        later(400);
+        tap(find(s.nextStep));
+        assertNotNull(find("3 / 4"));
+        photos = stepPhotos();
+        assertEquals(1, photos.size());
+        assertWholePhoto(photos.get(0), 640, 400);
+        assertTrue("the photo has the whole room", photos.get(0).getWidth() > beside);
+        shot("only");
+
+        // A swipe over a photo moves on, as one over the words does, and a step with no photo is as it always was.
+        later(400);
+        swipe(0.5f, 0.6f, 0.5f, 0.2f);
+        assertNotNull(find("4 / 4"));
+        assertTrue(stepPhotos().isEmpty());
+        TextView last = containing("Postrezi s polento");
+        assertNotNull(last);
+        assertTrue("the words have the width to themselves", enclosingScroll(last).getWidth() > content.getWidth() * 3 / 4);
+        later(400);
+        swipe(0.2f, 0.5f, 0.8f, 0.5f);
+        assertNotNull(find("3 / 4"));
+        assertEquals(1, stepPhotos().size());
+    }
+
+    @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
+    public void aStepShowsItsPhotoUnderItsWordsOnAStandingTablet() {
+        begin("photos-port", false, settings("Slovenščina"));
+        kitchen.put(photographed(kitchen.pictures + "/31.png"));
+        open();
+        tap(find("Goveji golaž"));
+        tap(find(s.startCooking));
+        TextView words = containing("Čebulo drobno");
+        assertNotNull(words);
+        List<ImageView> photos = stepPhotos();
+        assertEquals(1, photos.size());
+        assertWholePhoto(photos.get(0), 640, 400);
+        assertTrue("the photo stands under the words", frame(photos.get(0))[1] >= frame(enclosingScroll(words))[3]);
+        shot("under");
+        later(400);
+        tap(find(s.nextStep));
+        photos = stepPhotos();
+        assertEquals(2, photos.size());
+        for (ImageView photo : photos) assertWholePhoto(photo, 640, 400);
+        shot("two");
+    }
+
+    /**
+     * A phone held upright keeps its photo lying down and says in the Exif data how to turn it. Mealie keeps a step's photo
+     * as it was uploaded, so the plugin turns it, as a browser does.
+     */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aPhotoTakenWithAPhoneHeldUprightStandsUpright() {
+        begin("upright", true, settings("Slovenščina"));
+        kitchen.put(photographed(kitchen.pictures + "/906.jpg"));
+        open();
+        tap(find("Goveji golaž"));
+        tap(find(s.startCooking));
+        List<ImageView> photos = stepPhotos();
+        assertEquals(1, photos.size());
+        ImageView photo = photos.get(0);
+        assertWholePhoto(photo, 400, 640);
+        Bitmap drawn = Bitmap.createBitmap(photo.getWidth(), photo.getHeight(), Bitmap.Config.ARGB_8888);
+        photo.draw(new Canvas(drawn));
+        int top = drawn.getPixel(drawn.getWidth() / 2, drawn.getHeight() / 12);
+        int bottom = drawn.getPixel(drawn.getWidth() / 2, drawn.getHeight() * 11 / 12);
+        assertTrue("what the phone saw at the top is at the top", Color.red(top) > Color.blue(top) && Color.blue(bottom) > Color.red(bottom));
+        shot("upright");
+    }
+
+    /** A photo 640 by 400 as a phone held upright keeps it: lying on its side, its top at the left, with Exif data that says so. */
+    private static byte[] sideways() {
+        Bitmap bitmap = Bitmap.createBitmap(640, 400, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        canvas.drawColor(0xFF2E6F95);
+        Paint paint = new Paint();
+        paint.setColor(0xFFE0A030);
+        canvas.drawRect(0, 0, 120, 400, paint);
+        ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, jpeg);
+        byte[] plain = jpeg.toByteArray();
+        // One entry in the first directory: orientation 6, a picture to turn a quarter clockwise.
+        byte[] exif = {(byte) 0xFF, (byte) 0xE1, 0, 34, 'E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0};
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(plain, 0, 2);
+        out.write(exif, 0, exif.length);
+        out.write(plain, 2, plain.length - 2);
+        return out.toByteArray();
     }
 
     // The dock, read from across the kitchen.

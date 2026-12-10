@@ -57,6 +57,19 @@ final class MealieSource implements RecipeSource {
     private static final Pattern VERSION = Pattern.compile("v?([0-9]{1,4})\\.([0-9]{1,4})(?:[^0-9].*)?", Pattern.CASE_INSENSITIVE);
     /** The key Mealie gives each picture, which changes with the picture. */
     private static final Pattern PICTURE_KEY = Pattern.compile("[A-Za-z0-9._-]{1,64}");
+    /** No step brings more pictures than this, however many its words name. */
+    private static final int STEP_PICTURES_MOST = 12;
+    /**
+     * A picture in a step's words: the tag Mealie's own page writes when a photo is uploaded into a step, or Markdown's
+     * way of saying the same. The address is whichever group is there.
+     */
+    private static final Pattern STEP_PICTURE = Pattern.compile(
+        "<img\\b[^<>]{0,1000}?(?<![\\w-])src\\s*=\\s*(?:\"([^\"<>]{1,1000})\"|'([^'<>]{1,1000})')[^<>]{0,1000}>"
+            + "|!\\[[^\\]]{0,300}\\]\\(\\s*([^()\\s]{1,1000})(?:\\s[^()]{0,300})?\\)", Pattern.CASE_INSENSITIVE);
+    /** The scheme and host an address starts with. */
+    private static final Pattern ORIGIN = Pattern.compile("https?://[^/?#\\s]{1,255}", Pattern.CASE_INSENSITIVE);
+    /** Where Mealie serves what belongs to a recipe: the files added to it, the photos of its steps among them, and its own pictures. */
+    private static final Pattern MEDIA = Pattern.compile("/api/media/recipes/(" + ID.pattern() + ")/(assets|images)/([A-Za-z0-9][A-Za-z0-9._~-]{0,199})");
     /** Days in a time written as words, which the timers' own reading does not count: "1 day 2 hours". */
     private static final Pattern DAYS = Pattern.compile("([0-9]{1,3}(?:[.,][0-9]{1,2})?)[ \\t]*(?:days?|d|dan|dni|dneva|dnevi|tag|tage|tagen)(?![\\p{L}])",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -317,6 +330,7 @@ final class MealieSource implements RecipeSource {
             unnamed.put(reference.isEmpty() ? "#" + noteIndex++ : reference, words);
         }
         List<Draft> drafts = new ArrayList<>();
+        String saved = saved(recipe);
         // How many steps name each line, since a line more than one step names is ticked off in each apart.
         Map<Recipe.Ingredient, Integer> named = new IdentityHashMap<>();
         String section = "";
@@ -332,6 +346,9 @@ final class MealieSource implements RecipeSource {
                 text = summary;
                 summary = "";
             }
+            // Mealie's own photos in the words are the step's pictures, each marked where it stood.
+            List<String> pictures = new ArrayList<>();
+            text = pictured(text, pictures, saved);
             // Each note once, though the step names it twice.
             Map<String, Boolean> added = new HashMap<>();
             for (Object reference : Json.list(step.get("noteReferences"))) {
@@ -352,20 +369,20 @@ final class MealieSource implements RecipeSource {
             boolean timed = seconds > 0 && seconds <= STEP_SECONDS_MOST;
             if (text.isEmpty() && uses.isEmpty() && !timed) continue;
             String name = summary.isEmpty() ? section : section.isEmpty() ? summary : section + ": " + summary;
-            drafts.add(new Draft(name, text, uses, timed ? (int) seconds : 0));
+            drafts.add(new Draft(name, text, uses, timed ? (int) seconds : 0, pictures));
         }
         if (!unnamed.isEmpty()) {
             String rest = String.join("\n\n", unnamed.values());
             Draft last = drafts.isEmpty() ? null : drafts.remove(drafts.size() - 1);
-            drafts.add(last == null ? new Draft("", capped(rest), new ArrayList<Recipe.Ingredient>(), 0)
-                : new Draft(last.title, capped(last.text.isEmpty() ? rest : last.text + "\n\n" + rest), last.uses, last.seconds));
+            drafts.add(last == null ? new Draft("", capped(rest), new ArrayList<Recipe.Ingredient>(), 0, new ArrayList<String>())
+                : new Draft(last.title, capped(last.text.isEmpty() ? rest : last.text + "\n\n" + rest), last.uses, last.seconds, last.pictures));
         }
         List<Recipe.Step> steps = new ArrayList<>();
         for (Draft draft : drafts) {
             List<Recipe.Ingredient> uses = new ArrayList<>();
             // A line only this step names is the line itself, so ticking it in the step ticks it in the list.
             for (Recipe.Ingredient line : draft.uses) uses.add(named.get(line) == 1 ? line : copy(line));
-            steps.add(new Recipe.Step(draft.title, draft.text, Recipe.Format.MARKDOWN, uses, draft.seconds));
+            steps.add(new Recipe.Step(draft.title, draft.text, Recipe.Format.MARKDOWN, uses, draft.seconds, draft.pictures));
         }
         int working = (int) (minutes(recipe.get("prepTimeSeconds"), recipe.get("prepTime")) + minutes(recipe.get("performTimeSeconds"), recipe.get("performTime")));
         long total = minutes(recipe.get("totalTimeSeconds"), recipe.get("totalTime"));
@@ -386,13 +403,64 @@ final class MealieSource implements RecipeSource {
         final String text;
         final List<Recipe.Ingredient> uses;
         final int seconds;
+        final List<String> pictures;
 
-        Draft(String title, String text, List<Recipe.Ingredient> uses, int seconds) {
+        Draft(String title, String text, List<Recipe.Ingredient> uses, int seconds, List<String> pictures) {
             this.title = title;
             this.text = text;
             this.uses = uses;
             this.seconds = seconds;
+            this.pictures = pictures;
         }
+    }
+
+    /**
+     * A step's words with a Recipe.PICTURE where each of Mealie's own pictures stood, whose addresses go to pictures in
+     * that order. Any other picture stays in the words as it was written, for PlainText to take out, as it always did.
+     * A photo's address is its file's name, which another upload may bring again, as a photo an iPhone takes for an
+     * upload is image.jpg each time. So saved, which tells one saving of the recipe from the next, follows a #, as a
+     * picture's key does.
+     */
+    private String pictured(String words, List<String> pictures, String saved) {
+        String mark = String.valueOf(Recipe.PICTURE);
+        // A mark that came with the recipe would count as a picture.
+        String text = words.replace(mark, "");
+        if (text.indexOf('<') < 0 && text.indexOf('!') < 0) return text;
+        Matcher found = STEP_PICTURE.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (found.find()) {
+            String named = found.group(1) != null ? found.group(1) : found.group(2) != null ? found.group(2) : found.group(3);
+            String address = pictures.size() < STEP_PICTURES_MOST ? media(named) : "";
+            if (address.isEmpty()) continue;
+            pictures.add(saved.isEmpty() ? address : address + "#" + saved);
+            found.appendReplacement(out, mark);
+        }
+        found.appendTail(out);
+        return out.toString();
+    }
+
+    /** When Mealie last changed a recipe, as the letters and digits of what it sends, or an empty string when it does not say. */
+    private static String saved(Map<String, Object> recipe) {
+        for (String field : new String[] {"dateUpdated", "updatedAt", "updateAt"}) {
+            String stamp = Json.text(recipe.get(field)).replaceAll("[^0-9A-Za-z]", "");
+            if (!stamp.isEmpty()) return stamp.length() > 32 ? stamp.substring(0, 32) : stamp;
+        }
+        return "";
+    }
+
+    /**
+     * A picture that a step's words name, as its address on this server, or an empty string for anything but one of
+     * Mealie's own files for a recipe. Only the path counts: the page that wrote the words may have known the server by
+     * another address than the one set here, and no other server is ever asked for a step's picture.
+     */
+    private String media(String named) {
+        if (base.isEmpty() || named == null) return "";
+        String path = named.trim();
+        Matcher origin = ORIGIN.matcher(path);
+        if (origin.lookingAt()) path = path.substring(origin.end());
+        Matcher media = MEDIA.matcher(path);
+        if (!media.matches()) return "";
+        return base + "/api/media/recipes/" + media.group(1).toLowerCase(Locale.ROOT) + "/" + media.group(2) + "/" + media.group(3);
     }
 
     /**

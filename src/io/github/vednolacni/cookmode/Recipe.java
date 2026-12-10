@@ -13,6 +13,12 @@ final class Recipe {
     /** How a step's text is written. Tandoor sends HTML whose amounts are tags the client scales. */
     enum Format { PLAIN, MARKDOWN, TANDOOR_HTML }
 
+    /**
+     * Stands in a step's text where one of its pictures was: U+FFFC, Unicode's own character for an object left out of
+     * the words. The first one is the first of the step's pictures, and so on. Instructions takes them out of what is read.
+     */
+    static final char PICTURE = 0xFFFC;
+
     /** One ingredient line. A header groups the lines after it, such as "For the sauce". */
     static final class Ingredient {
         final boolean header;
@@ -132,13 +138,20 @@ final class Recipe {
         final List<Ingredient> ingredients;
         /** How long the step takes, in seconds, when the source says. 0 otherwise. */
         final int seconds;
+        /** The step's own photos as absolute addresses, in the order of the PICTURE marks in its text. Mostly none. */
+        final List<String> pictures;
 
         Step(String title, String text, Format format, List<Ingredient> ingredients, int seconds) {
+            this(title, text, format, ingredients, seconds, Collections.<String>emptyList());
+        }
+
+        Step(String title, String text, Format format, List<Ingredient> ingredients, int seconds, List<String> pictures) {
             this.title = title;
             this.text = text;
             this.format = format;
             this.ingredients = Collections.unmodifiableList(new ArrayList<>(ingredients));
             this.seconds = seconds;
+            this.pictures = Collections.unmodifiableList(new ArrayList<>(pictures));
         }
     }
 

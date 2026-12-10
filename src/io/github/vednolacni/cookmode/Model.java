@@ -76,6 +76,8 @@ final class Model {
     final boolean swipes;
     /** A note that the numbers in the words do not change with the servings, or an empty string. */
     final String fixedNote;
+    /** The step's own photos that go with this page's words, as addresses. Mostly none. */
+    final List<String> stepPictures;
     /** Where the app's plan ends before the days asked for, or an empty string. */
     final String planNote;
 
@@ -88,7 +90,7 @@ final class Model {
           Recipe recipe, String recipeName, String recipeImage, boolean recipeLoading, double servings, double factor, Set<Recipe.Ingredient> checked,
           List<Recipe.Ingredient> ingredients, int resumeAt, int pageNumber, int pageCount, String stepTitle, List<StepText.Run> runs, StepText.Run ownTimer,
           List<Recipe.Ingredient> stepIngredients, String previousPeek, String nextPeek, String readyAround, boolean canRead, boolean swipes, String fixedNote, boolean canLogCooked, boolean logged,
-          String planNote) {
+          String planNote, List<String> stepPictures) {
         this.page = page;
         this.pageVersion = pageVersion;
         this.strings = strings;
@@ -127,6 +129,7 @@ final class Model {
         this.canRead = canRead;
         this.swipes = swipes;
         this.fixedNote = fixedNote;
+        this.stepPictures = stepPictures;
         this.planNote = planNote;
         this.canLogCooked = canLogCooked;
         this.logged = logged;

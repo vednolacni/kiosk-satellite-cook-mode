@@ -1884,11 +1884,13 @@ final class Cook implements Ui.Actions {
         List<Recipe.Ingredient> stepIngredients = Collections.emptyList();
         String readyAround = "";
         String fixedNote = "";
+        List<String> stepPictures = Collections.emptyList();
         if (recipe != null && !pages.isEmpty()) {
             Pages.Page current = pages.get(Math.min(pageIndex, pages.size() - 1));
             Recipe.Step step = recipe.steps.get(current.step);
             pageNumber = pageIndex + 1;
             stepTitle = step.title;
+            stepPictures = current.pictures;
             if (Math.abs(factor - 1) > 0.001 && Instructions.hasFixedNumbers(step)) fixedNote = String.format(strings.fixedNumbers, strings.servingsFor(recipe.servings, recipe.servingsText));
             String text = currentText();
             runs = StepText.runs(text);
@@ -1918,7 +1920,7 @@ final class Cook implements Ui.Actions {
             recipe, recipeName, recipeImage, recipeLoading, servings, factor, copyChecked(),
             recipe == null ? Collections.<Recipe.Ingredient>emptyList() : recipe.ingredients(), resumeAt, pageNumber, pages.size(), stepTitle, runs, ownTimer,
             stepIngredients, peek(pageIndex - 1), peek(pageIndex + 1), readyAround, settings.voice != Settings.Voice.OFF, settings.swipeSteps, fixedNote, canLog, logged,
-            cut ? strings.planCut : "");
+            cut ? strings.planCut : "", stepPictures);
     }
 
     private Set<Recipe.Ingredient> copyChecked() {

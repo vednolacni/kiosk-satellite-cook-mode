@@ -74,6 +74,8 @@ final class StepScreen implements Screen {
     private final View strip;
     private int peekLines = 2;
     private final ScrollView scroll;
+    /** The words with the step's own photos beside or under them. */
+    private final StepPhotos body;
     private final LinearLayout story;
     private final TextView text;
     private final TextView fixedNote;
@@ -210,7 +212,8 @@ final class StepScreen implements Screen {
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) fitBeforeDrawing();
         });
         scroll.addView(story, new ScrollView.LayoutParams(Parts.MATCH, Parts.WRAP));
-        column.addView(scroll, new LinearLayout.LayoutParams(Parts.MATCH, 0, 1));
+        body = new StepPhotos(parts, images, actions::imageHeaders, scroll);
+        column.addView(body, new LinearLayout.LayoutParams(Parts.MATCH, 0, 1));
         nextPeek = peek(forward);
         column.addView(nextPeek, parts.wide());
         swipes = new Swipes(parts.context(), parts, scroll, forward, backward);
@@ -325,7 +328,7 @@ final class StepScreen implements Screen {
         swipes.on(model.swipes);
 
         // A step change or new servings means new words. Anything else, such as ticking an ingredient, leaves the page be.
-        String step = model.pageNumber + "|" + model.factor + "|" + model.textSize + "|" + model.textMost;
+        String step = model.pageNumber + "|" + model.factor + "|" + model.textSize + "|" + model.textMost + "|" + model.stepPictures;
         if (!step.equals(shownStep)) {
             shownStep = step;
             showStep(model);
@@ -341,6 +344,7 @@ final class StepScreen implements Screen {
         text.setText(spanned(model));
         fixedNote.setText(model.fixedNote);
         fixedNote.setVisibility(model.fixedNote.isEmpty() ? View.GONE : View.VISIBLE);
+        body.show(model.stepPictures);
         // A long step can be read from its start, and a new step does not begin scrolled.
         scroll.scrollTo(0, 0);
         previousPeek.setText(firstLine(model.previousPeek));
@@ -444,6 +448,9 @@ final class StepScreen implements Screen {
         for (int i = 0; i < chips.getChildCount(); i++) any |= chips.getChildAt(i).getVisibility() == View.VISIBLE;
         chips.setVisibility(any ? View.VISIBLE : View.GONE);
         story.setPadding(0, parts.px(STORY_PADDING_DP), 0, parts.px(any ? STORY_PADDING_DP - CHIP_REACH_DP : STORY_PADDING_DP));
+        // A page that is only its photos gives them the words' room as well.
+        boolean worded = text.length() > 0 || fixedNote.getVisibility() == View.VISIBLE || any;
+        scroll.setVisibility(worded || !body.hasPhotos() ? View.VISIBLE : View.GONE);
     }
 
     /** The step's words with each duration drawn as a timer chip that starts when tapped. */

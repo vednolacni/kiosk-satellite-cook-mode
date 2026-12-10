@@ -259,6 +259,7 @@ public final class CookTest {
         finishing();
         switching();
         paging();
+        stepPictures();
         otherRecipe();
         settingsChange();
         readingBusy();
@@ -1296,6 +1297,48 @@ public final class CookTest {
         cook.startCooking();
         assert !cook.cooking();
         cook.stop();
+    }
+
+    /** A step's own pictures come with the page whose words they stand among, whether the steps are split or whole. */
+    static void stepPictures() {
+        String mark = String.valueOf(Recipe.PICTURE);
+        String paragraph = "Stir the pot slowly and keep the heat low, so that nothing sticks to the bottom of the pan at all.";
+        List<String> photos = Arrays.asList("http://mealie.test/api/media/recipes/a/assets/one.jpg", "http://mealie.test/api/media/recipes/a/assets/two.jpg");
+        Recipe recipe = new Recipe("7", "Stew", "", "", 4, "", 0, 0, "", "", Arrays.asList(
+            new Recipe.Step("", paragraph + mark + "\n\n" + paragraph + "\n\n" + paragraph + "\n\n" + mark, Recipe.Format.MARKDOWN, Collections.<Recipe.Ingredient>emptyList(), 0, photos),
+            new Recipe.Step("", "Serve.", Recipe.Format.PLAIN, Collections.<Recipe.Ingredient>emptyList(), 0)));
+        Map<String, Object> values = settings();
+        fresh(values);
+        source.recipe = recipe;
+        cooking();
+        assert ui.model.pageCount == 4 && ui.model.stepPictures.equals(photos.subList(0, 1)) : ui.model.stepPictures;
+        // The words on the page, the ones read aloud and the timers in them know nothing of a picture.
+        assert paragraph.equals(text(ui.model)) : text(ui.model);
+        cook.next();
+        assert ui.model.pageNumber == 2 && ui.model.stepPictures.isEmpty() : ui.model.stepPictures;
+        cook.next();
+        assert ui.model.pageNumber == 3 && ui.model.stepPictures.equals(photos.subList(1, 2)) && paragraph.equals(text(ui.model)) : ui.model.stepPictures;
+        cook.next();
+        assert ui.model.pageNumber == 4 && ui.model.stepPictures.isEmpty() && "Serve.".equals(text(ui.model));
+        cook.previous();
+        assert ui.model.stepPictures.equals(photos.subList(1, 2));
+
+        // Whole steps: the one page has them all.
+        Map<String, Object> whole = new LinkedHashMap<>(values);
+        whole.put("splitSteps", false);
+        cook.configure(whole);
+        net.runAll();
+        assert ui.model.pageCount == 2 && ui.model.pageNumber == 2 && ui.model.stepPictures.isEmpty() : ui.model.stepPictures;
+        cook.previous();
+        assert ui.model.pageNumber == 1 && ui.model.stepPictures.equals(photos) : ui.model.stepPictures;
+        cook.stop();
+    }
+
+    /** The words a page shows. */
+    static String text(Model model) {
+        StringBuilder words = new StringBuilder();
+        for (StepText.Run run : model.runs) words.append(run.text);
+        return words.toString();
     }
 
     static RecipeSource.SourceException down() {

@@ -3,6 +3,7 @@ package io.github.vednolacni.cookmode;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -491,16 +492,45 @@ final class Images {
         }
     }
 
-    /** The picture no wider than it needs to be, or null when these bytes are no picture Android can read. */
+    /**
+     * The picture no wider than it needs to be and the way up it was taken, or null when these bytes are no picture
+     * Android can read.
+     */
     private static Bitmap decode(byte[] picture, int width) {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(picture, 0, picture.length, bounds);
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+        int orientation = Exif.orientation(picture);
+        // A picture kept on its side is as wide on the screen as it is high in the file.
+        boolean sideways = orientation >= 5;
         BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inSampleSize = sample(bounds.outWidth, bounds.outHeight, Math.max(1, width));
+        options.inSampleSize = sample(sideways ? bounds.outHeight : bounds.outWidth, sideways ? bounds.outWidth : bounds.outHeight, Math.max(1, width));
         options.inPreferredConfig = Bitmap.Config.RGB_565;
-        return BitmapFactory.decodeByteArray(picture, 0, picture.length, options);
+        Bitmap bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.length, options);
+        return bitmap == null || orientation == Exif.UPRIGHT ? bitmap : upright(bitmap, orientation);
+    }
+
+    /**
+     * A picture turned the way its Exif data says it was taken. Android's decoder leaves that to its caller, and a browser
+     * does it, so without this a photo from a phone that the server keeps as it was uploaded would lie on its side here
+     * and stand upright in the recipe app's own page.
+     */
+    private static Bitmap upright(Bitmap bitmap, int orientation) {
+        Matrix turn = new Matrix();
+        switch (orientation) {
+            case 2: turn.setScale(-1, 1); break;
+            case 3: turn.setRotate(180); break;
+            case 4: turn.setScale(1, -1); break;
+            case 5: turn.setRotate(90); turn.postScale(-1, 1); break;
+            case 6: turn.setRotate(90); break;
+            case 7: turn.setRotate(-90); turn.postScale(-1, 1); break;
+            case 8: turn.setRotate(-90); break;
+            default: return bitmap;
+        }
+        Bitmap turned = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), turn, false);
+        if (turned != bitmap) bitmap.recycle();
+        return turned;
     }
 
     /** The largest power of two that keeps the picture at least width wide, or more when it would still be too large. */

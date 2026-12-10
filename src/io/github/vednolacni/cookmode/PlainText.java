@@ -45,6 +45,20 @@ final class PlainText {
         return text.trim();
     }
 
+    /**
+     * Plain text without the marks that stand for a step's pictures, and without the spaces and empty lines a mark held
+     * apart, so the words are what they were before pictures were told apart from other markup.
+     */
+    static String withoutPictures(String plain) {
+        if (plain == null) return "";
+        if (plain.indexOf(Recipe.PICTURE) < 0) return plain;
+        String text = plain.replace(String.valueOf(Recipe.PICTURE), "");
+        text = SPACES.matcher(text).replaceAll(" ");
+        text = text.replaceAll(" *\\n *", "\n");
+        text = BLANK_LINES.matcher(text).replaceAll("\n\n");
+        return text.trim();
+    }
+
     /** Text to read aloud: bullets and line breaks become pauses. */
     static String forSpeech(String plain) {
         if (plain == null) return "";

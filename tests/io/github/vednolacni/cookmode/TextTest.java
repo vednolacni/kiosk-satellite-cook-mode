@@ -3,7 +3,7 @@ package io.github.vednolacni.cookmode;
 
 import java.util.*;
 
-/** Json, Amounts, Durations and PlainText: the pure helpers every other part relies on. */
+/** Json, Amounts, Durations, PlainText and the rest of the pure helpers every other part relies on. */
 public final class TextTest {
     public static void main(String[] args) {
         json();
@@ -14,7 +14,168 @@ public final class TextTest {
         hints();
         settings();
         pictures();
+        stepPictures();
+        exif();
         System.out.println("TextTest passed");
+    }
+
+    /**
+     * A step's own pictures: marked where they stood, taken out of what is read, given to the page whose words they stand
+     * among, and laid out whole in the room they have.
+     */
+    static void stepPictures() {
+        String mark = String.valueOf(Recipe.PICTURE);
+        String tag = "<img src=\"/api/media/recipes/5d4e3f2a-1b0c-4d9e-8f7a-6b5c4d3e2f1a/assets/testo.jpg\" height=\"100%\" width=\"100%\"/>";
+        // The words are what they were when a picture in them was only markup to take out.
+        for (String written : new String[] {"Popeci meso.@", "Popeci meso. @", "Popeci meso.\n\n@\n\nDodaj čebulo.", "@\nPopeci meso.", "Popeci @ meso.",
+            "- prvo @\n- drugo", "@", "Popeci meso.\n@\nDodaj čebulo.", "@@\n\n**Popeci** meso.@", "# Testo\n\n@\n\n\n\nZamesi."}) {
+            String before = PlainText.fromMarkdown(written.replace("@", tag));
+            String after = PlainText.withoutPictures(PlainText.fromMarkdown(written.replace("@", mark)));
+            assert before.equals(after) && after.indexOf(Recipe.PICTURE) < 0 : written + " -> " + after;
+        }
+        assert "".equals(PlainText.withoutPictures(null)) && "a  b".equals(PlainText.withoutPictures("a  b")) && "a b".equals(PlainText.withoutPictures("a " + mark + " b"));
+
+        // Among words a picture goes with those words. On a line of its own it goes with the words before it.
+        List<String> two = Arrays.asList("a", "b");
+        List<String> none = Collections.emptyList();
+        List<String> parts = Arrays.asList("Prvi odstavek.", "Drugi odstavek.", "Tretji odstavek.");
+        assert Pages.pictures("Prvi odstavek." + mark + "\n\nDrugi odstavek.\n\n" + mark + "\n\nTretji odstavek.", parts, two)
+            .equals(Arrays.asList(Collections.singletonList("a"), Collections.singletonList("b"), none));
+        assert Pages.pictures("Prvi odstavek.\n\n" + mark + " Drugi odstavek.\n\nTretji " + mark + " odstavek.", parts, two)
+            .equals(Arrays.asList(none, Collections.singletonList("a"), Collections.singletonList("b")));
+        // Before all the words it goes with the first of them, and after all of them with the last.
+        assert Pages.pictures(mark + "\n\nPrvi odstavek.\n\nDrugi odstavek.\n\nTretji odstavek.\n" + mark, parts, two)
+            .equals(Arrays.asList(Collections.singletonList("a"), none, Collections.singletonList("b")));
+        // A step that is not split has them all, and so has one that is only its pictures.
+        assert Pages.pictures("Prvi." + mark + "\n\n" + mark, Collections.singletonList("Prvi."), two).equals(Collections.singletonList(two));
+        assert Pages.pictures(mark + "\n\n" + mark, Collections.singletonList(""), two).equals(Collections.singletonList(two));
+        // Only what has both a mark and an address.
+        assert Pages.pictures("Prvi." + mark + mark + mark, Collections.singletonList("Prvi."), two).equals(Collections.singletonList(two));
+        assert Pages.pictures("Prvi." + mark, Collections.singletonList("Prvi."), two).equals(Collections.singletonList(Collections.singletonList("a")));
+        assert Pages.pictures("Prvi.", Collections.singletonList("Prvi."), two).equals(Collections.singletonList(none));
+
+        // Through a recipe: the pages are cut as they were without pictures, and each has its own.
+        String paragraph = "Stir the pot slowly and keep the heat low, so that nothing sticks to the bottom of the pan at all.";
+        String written = paragraph + " One." + mark + "\n\n" + paragraph + " Two.\n\n" + mark + "\n\n" + paragraph + " Three.";
+        List<Recipe.Ingredient> nothing = Collections.emptyList();
+        Recipe.Step step = new Recipe.Step("", written, Recipe.Format.MARKDOWN, nothing, 0, two);
+        Recipe.Step bare = new Recipe.Step("", written.replace(mark, ""), Recipe.Format.MARKDOWN, nothing, 0);
+        Recipe.Step shown = new Recipe.Step("", mark, Recipe.Format.MARKDOWN, nothing, 0, Collections.singletonList("c"));
+        Recipe recipe = new Recipe("1", "R", "", "", 4, "", 0, 0, "", "", Arrays.asList(step, shown));
+        Recipe without = new Recipe("1", "R", "", "", 4, "", 0, 0, "", "", Arrays.asList(bare, plain("", 0)));
+        assert step.pictures.equals(two) && bare.pictures.isEmpty();
+        assert Instructions.render(step, 1, false).equals(Instructions.render(bare, 1, false)) && Instructions.marked(step, 1, false).indexOf(Recipe.PICTURE) > 0;
+        assert !Instructions.hasFixedNumbers(step) && "".equals(Instructions.render(shown, 1, false));
+        List<Pages.Page> pages = Pages.of(recipe, true);
+        assert pages.size() == 4 && Pages.of(without, true).size() == 4 : pages.size();
+        for (int i = 0; i < pages.size(); i++) {
+            String words = Pages.text(recipe, pages.get(i), 2, true);
+            assert words.equals(Pages.text(without, Pages.of(without, true).get(i), 2, true)) && words.indexOf(Recipe.PICTURE) < 0 : words;
+        }
+        assert pages.get(0).pictures.equals(Collections.singletonList("a")) && pages.get(1).pictures.equals(Collections.singletonList("b"))
+            && pages.get(2).pictures.isEmpty() && pages.get(3).pictures.equals(Collections.singletonList("c"));
+        List<Pages.Page> whole = Pages.of(recipe, false);
+        assert whole.size() == 2 && whole.get(0).pictures.equals(two) && whole.get(1).pictures.equals(Collections.singletonList("c"));
+        assert new Pages.Page(0, 0, 1).pictures.isEmpty();
+        // No hint and no timer is read out of a mark.
+        assert Hints.of(recipe, Strings.ENGLISH).size() == Hints.of(without, Strings.ENGLISH).size();
+
+        // Beside the words on a tablet lying down, also with the ingredients open, and under them on one standing up.
+        assert PhotoGrid.beside(1168, 516, 24, 12) && PhotoGrid.beside(796, 516, 24, 12) && !PhotoGrid.beside(688, 950, 24, 12) && !PhotoGrid.beside(700, 650, 24, 12);
+        assert PhotoGrid.besideWidth(1168, 24) == 520 && PhotoGrid.underHeight(950, 12) == 469 && PhotoGrid.besideWidth(10, 24) == 0;
+        // One photo has the room. Two stand side by side in a wide room and one over the other in a tall one.
+        assert PhotoGrid.columns(1, 520, 516, 8) == 1 && PhotoGrid.columns(2, 1000, 400, 8) == 2 && PhotoGrid.columns(2, 400, 1000, 8) == 1;
+        assert PhotoGrid.columns(4, 800, 600, 8) == 2 && PhotoGrid.columns(6, 1200, 500, 8) == 3 && PhotoGrid.columns(0, 800, 600, 8) == 1;
+        assert Arrays.equals(PhotoGrid.cell(0, 1, 1, 520, 516, 8), new int[] {0, 0, 520, 516});
+        assert Arrays.equals(PhotoGrid.cell(1, 2, 2, 1000, 400, 8), new int[] {504, 0, 1000, 400});
+        // Three in two columns: the last stands in the middle of its row.
+        assert Arrays.equals(PhotoGrid.cell(2, 3, 2, 1000, 408, 8), new int[] {252, 208, 748, 408});
+        // Whole, as large as the room lets it, in the middle: a lying photo, a standing one, and one not here yet.
+        assert Arrays.equals(PhotoGrid.fit(new int[] {0, 0, 520, 516}, 4000, 3000), new int[] {0, 63, 520, 453});
+        assert Arrays.equals(PhotoGrid.fit(new int[] {100, 0, 620, 516}, 3000, 4000), new int[] {166, 0, 553, 516});
+        assert Arrays.equals(PhotoGrid.fit(new int[] {0, 0, 520, 516}, 0, 0), new int[] {0, 0, 520, 516});
+        int[] sliver = PhotoGrid.fit(new int[] {0, 0, 520, 516}, 10000, 1);
+        assert sliver[2] - sliver[0] == 520 && sliver[3] - sliver[1] == 1;
+    }
+
+    /** The way up a photo was taken, as a phone writes it into the file. */
+    static void exif() {
+        for (int orientation = 1; orientation <= 8; orientation++) {
+            assert Exif.orientation(jpeg(orientation, true, false, 3)) == orientation && Exif.orientation(jpeg(orientation, false, true, 3)) == orientation : orientation;
+        }
+        // Nonsense is no orientation, and neither is a number of another kind.
+        assert Exif.orientation(jpeg(0, true, false, 3)) == 1 && Exif.orientation(jpeg(9, false, false, 3)) == 1 && Exif.orientation(jpeg(6, true, false, 4)) == 1;
+        // No Exif data, another kind of picture, nothing at all.
+        byte[] plain = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 4, 'J', 'F', (byte) 0xFF, (byte) 0xDA, 0, 2, 1, 2, 3};
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13};
+        assert Exif.orientation(plain) == 1 && Exif.orientation(png) == 1 && Exif.orientation(null) == 1 && Exif.orientation(new byte[0]) == 1;
+        // A file cut short anywhere, or with any byte wrong, is read without harm.
+        byte[] whole = jpeg(6, false, true, 3);
+        for (int length = 0; length < whole.length; length++) {
+            int cut = Exif.orientation(Arrays.copyOf(whole, length));
+            assert cut == 1 || cut == 6 : length;
+        }
+        for (int at = 0; at < whole.length; at++) {
+            for (int value : new int[] {0, 1, 0x7F, 0xE1, 0xFF}) {
+                byte[] wrong = whole.clone();
+                wrong[at] = (byte) value;
+                int read = Exif.orientation(wrong);
+                assert read >= 1 && read <= 8 : at;
+            }
+        }
+    }
+
+    /**
+     * The start of a JPEG whose Exif data names an orientation as a number of the given TIFF type, in either byte order,
+     * after a JFIF segment and an XMP one under the same marker when padded.
+     */
+    static byte[] jpeg(int orientation, boolean little, boolean padded, int type) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        out.write(0xFF);
+        out.write(0xD8);
+        if (padded) {
+            byte[] jfif = {(byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0};
+            out.write(jfif, 0, jfif.length);
+            byte[] xmp = "http://ns.adobe.com/xap/1.0/\0<x/>".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            out.write(0xFF);
+            out.write(0xFF);
+            out.write(0xE1);
+            out.write((xmp.length + 2) >> 8);
+            out.write((xmp.length + 2) & 0xFF);
+            out.write(xmp, 0, xmp.length);
+        }
+        java.io.ByteArrayOutputStream tiff = new java.io.ByteArrayOutputStream();
+        tiff.write(little ? 'I' : 'M');
+        tiff.write(little ? 'I' : 'M');
+        number(tiff, 42, 2, little);
+        number(tiff, 8, 4, little);
+        // Two entries: the picture's width, then the way up it is.
+        number(tiff, 2, 2, little);
+        number(tiff, 0x0100, 2, little);
+        number(tiff, 4, 2, little);
+        number(tiff, 1, 4, little);
+        number(tiff, 4000, 4, little);
+        number(tiff, 0x0112, 2, little);
+        number(tiff, type, 2, little);
+        number(tiff, 1, 4, little);
+        number(tiff, orientation, 2, little);
+        number(tiff, 0, 2, little);
+        number(tiff, 0, 4, little);
+        byte[] data = tiff.toByteArray();
+        out.write(0xFF);
+        out.write(0xE1);
+        out.write((data.length + 8) >> 8);
+        out.write((data.length + 8) & 0xFF);
+        byte[] name = {'E', 'x', 'i', 'f', 0, 0};
+        out.write(name, 0, name.length);
+        out.write(data, 0, data.length);
+        byte[] rest = {(byte) 0xFF, (byte) 0xDA, 0, 2, 1, 2, 3, (byte) 0xFF, (byte) 0xD9};
+        out.write(rest, 0, rest.length);
+        return out.toByteArray();
+    }
+
+    static void number(java.io.ByteArrayOutputStream out, int value, int bytes, boolean little) {
+        for (int i = 0; i < bytes; i++) out.write((value >> (8 * (little ? i : bytes - 1 - i))) & 0xFF);
     }
 
     /** The pictures of a page go in the order of the page, and whatever was asked for last goes before all of that. */

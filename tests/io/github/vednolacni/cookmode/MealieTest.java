@@ -43,6 +43,7 @@ public final class MealieTest {
     static final String RICET = "2a1b0c9d-8e7f-4a6b-9c5d-4e3f2a1b0c9d";
     static final String JUHA = "3b2c1d0e-9f8a-4b7c-8d6e-5f4a3b2c1d0e";
     static final String PALACINKE = "5d4e3f2a-1b0c-4d9e-8f7a-6b5c4d3e2f1a";
+    static final String POTICA = "7a6b5c4d-3e2f-4a1b-9c8d-0e1f2a3b4c5d";
     static final String MISSING = "4c3d2e1f-0a9b-4c8d-9e7f-6a5b4c3d2e1f";
     /** A Wednesday. */
     static final LocalDate TODAY = LocalDate.of(2026, 11, 18);
@@ -79,6 +80,7 @@ public final class MealieTest {
             recipes();
             older();
             pictures();
+            stepPictures();
             cooked();
             failures();
         } finally {
@@ -383,6 +385,49 @@ public final class MealieTest {
         assert gone.status == 404 && gone.text().startsWith("{");
     }
 
+    /** The photos Mealie's own page puts into a step's words are the step's pictures, and nothing else is. */
+    static void stepPictures() throws Exception {
+        MealieSource mealie = source("v3.31");
+        String media = servers.get("v3.31") + "/api/media/recipes/" + POTICA + "/";
+        // Saved at a moment, which follows the # so that another photo under the same name is another picture.
+        String saved = "#20261201T1015301234560000";
+        Recipe potica = mealie.recipe(POTICA);
+        assert potica.steps.size() == 7 : potica.steps.size();
+        // As the step's own upload writes it: the tag right after the words, the address from the server's root.
+        assert potica.steps.get(0).pictures.equals(Collections.singletonList(media + "assets/testo.jpg" + saved)) : potica.steps.get(0).pictures;
+        // As the embed button writes it: the whole address, as the browser that wrote it knew the server. Only the path counts.
+        assert potica.steps.get(1).pictures.equals(Collections.singletonList(media + "assets/Razvaljano-1.JPG" + saved)) : potica.steps.get(1).pictures;
+        // Markdown's own way, and the recipe's picture. A picture from anywhere else is not fetched and not shown.
+        assert potica.steps.get(2).pictures.equals(Arrays.asList(media + "images/original.webp" + saved, media + "assets/nadev.png" + saved)) : potica.steps.get(2).pictures;
+        // A step that is only its photo stays a step.
+        assert potica.steps.get(3).pictures.equals(Collections.singletonList(media + "assets/pecena.jpg" + saved)) && potica.steps.get(3).seconds == 0;
+        // Nothing but a file of a recipe on this server: no query, no way out of the folder, no other route.
+        assert potica.steps.get(4).pictures.isEmpty() : potica.steps.get(4).pictures;
+        // A mark that came with the recipe is no picture.
+        assert potica.steps.get(5).pictures.isEmpty() && potica.steps.get(5).text.indexOf(Recipe.PICTURE) < 0;
+        // No more than a dozen, whatever the words name.
+        assert potica.steps.get(6).pictures.size() == 12 : potica.steps.get(6).pictures.size();
+        List<String> words = new ArrayList<>();
+        for (Recipe.Step step : potica.steps) words.add(Instructions.render(step, 1, false));
+        assert words.equals(Arrays.asList("Zamesi testo.", "Razvaljaj.", "Namaži nadev.", "", "Speci.", "Okrasi.", "Postrezi.\n\nPotico hrani na hladnem.")) : words;
+        List<Pages.Page> pages = Pages.of(potica, true);
+        assert pages.size() == 7 && pages.get(3).pictures.equals(potica.steps.get(3).pictures) && pages.get(4).pictures.isEmpty() && pages.get(6).pictures.size() == 12;
+
+        // Fetched as any picture of Mealie's: no token, and nothing of what follows the #.
+        String photo = potica.steps.get(0).pictures.get(0);
+        assert mealie.imageHeaders(photo).isEmpty();
+        requests.clear();
+        Http.Response image = new Http().request("GET", photo, mealie.imageHeaders(photo), null, 1024);
+        assert image.ok() && "JPEG".equals(image.text()) && "image/jpeg".equals(image.header("Content-Type"));
+        assert requests.equals(Collections.singletonList("v3.31 GET /api/media/recipes/" + POTICA + "/assets/testo.jpg - ")) : requests;
+
+        // A Mealie that does not say when the recipe was saved: the plain address.
+        Recipe older = source("v2.3").recipe(POTICA);
+        assert older.steps.get(0).pictures.equals(Collections.singletonList(servers.get("v2.3") + "/api/media/recipes/" + POTICA + "/assets/testo.jpg")) : older.steps.get(0).pictures;
+        // The recipes without photos in their steps have none.
+        for (Recipe.Step step : mealie.recipe(GOLAZ).steps) assert step.pictures.isEmpty() && step.text.indexOf(Recipe.PICTURE) < 0;
+    }
+
     static void cooked() throws Exception {
         // Last made only moves on: the household's day is older, so today goes. The slug is read by the id each time,
         // since a rename changes it, and the write goes with the method itself.
@@ -508,6 +553,8 @@ public final class MealieTest {
             if (query != null) wrong.add("A query with a picture " + path);
             if (path.equals("/api/media/recipes/" + GOLAZ + "/images/original.webp") || path.equals("/api/media/recipes/" + GOLAZ + "/images/min-original.webp")) {
                 sendAs(exchange, 200, "WEBP", "image/webp");
+            } else if (path.equals("/api/media/recipes/" + POTICA + "/assets/testo.jpg")) {
+                sendAs(exchange, 200, "JPEG", "image/jpeg");
             } else {
                 send(exchange, 404, "{\"detail\":\"Not Found\"}");
             }
@@ -732,6 +779,32 @@ public final class MealieTest {
                 "recipeYield", "", "createdAt", "2026-08-01T08:00:00", "lastMade", null);
             recipe.put("recipeIngredient", list(line(null, 2, null, food("jajce", "jajca"), "", "P1")));
             recipe.put("recipeInstructions", list(step("", "", "Speci.", null)));
+            return recipe;
+        }
+        if (key.equals(POTICA) || key.equals("potica")) {
+            Map<String, Object> recipe = map("id", POTICA, "slug", "potica", "name", "Potica", "image", null, "recipeServings", 12, "recipeYieldQuantity", 0,
+                "recipeYield", "", "createdAt", "2026-11-20T08:00:00", "lastMade", null);
+            if (v331) recipe.put("dateUpdated", "2026-12-01T10:15:30.123456+00:00");
+            String own = "/api/media/recipes/" + POTICA + "/";
+            StringBuilder many = new StringBuilder("Postrezi.");
+            for (int i = 0; i < 20; i++) many.append("<img src=\"").append(own).append("assets/kos-").append(i).append(".jpg\" height=\"100%\" width=\"100%\"/>");
+            Map<String, Object> serve = step("", "", many.toString(), null);
+            serve.put("noteReferences", list(map("referenceId", "H1")));
+            recipe.put("notes", list(map("title", "", "text", "Potico hrani na hladnem.", "referenceId", "H1")));
+            recipe.put("recipeIngredient", list());
+            recipe.put("recipeInstructions", list(
+                step("", "", "Zamesi testo.<img src=\"" + own + "assets/testo.jpg\" height=\"100%\" width=\"100%\"/>", null),
+                step("", "", "Razvaljaj.\n\n<IMG height=\"100%\" data-src=\"x\" SRC=\"https://recepti.example.org:9443/api/media/recipes/" + POTICA.toUpperCase(Locale.ROOT)
+                    + "/assets/Razvaljano-1.JPG\" width=\"100%\"/>", null),
+                step("", "", "Namaži nadev. ![slika recepta](" + own + "images/original.webp) ![drugje](https://example.com/x.jpg) ![nadev]( " + own + "assets/nadev.png \"Nadev\" )"
+                    + " <img src=\"https://example.com/slike/nadev.jpg\">", null),
+                step("", "", "<img src='" + own + "assets/pecena.jpg'/>", null),
+                step("", "", "Speci. <img src=\"" + own + "assets/a.jpg?size=1\"> <img src=\"" + own + "assets/..%2F..%2Fb.jpg\"> <img src=\"" + own + "assets/../c.jpg\">"
+                    + " <img src=\"/api/media/users/" + POTICA + "/profile.webp\"> <img data-src=\"" + own + "assets/d.jpg\" src=\"\"> <img src=\"" + own + "assets/e.jpg#x\">"
+                    + " <img src=\"/api/recipes/" + POTICA + "/exports\"> <img src=\"" + own + "assets/\"> <img src=\"//example.com" + own + "assets/f.jpg\">"
+                    + " <img src=\"javascript:alert(1)\"> <img src=\"/mealie" + own + "assets/g.jpg\"> <img src=" + own + "assets/h.jpg>", null),
+                step("", "", "Okrasi.\uFFFC", null),
+                serve));
             return recipe;
         }
         if (v2 && (key.equals(JUHA) || key.equals("stara-juha"))) {

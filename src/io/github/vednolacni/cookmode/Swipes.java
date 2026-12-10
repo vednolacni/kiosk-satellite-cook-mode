@@ -83,7 +83,12 @@ final class Swipes extends FrameLayout {
         float x = Math.abs(event.getX() - downX);
         float y = Math.abs(event.getY() - downY);
         if (x >= start && x >= y * DOMINANCE) return true;
-        return y >= start && y >= x * DOMINANCE && !scroller.canScrollVertically(1) && !scroller.canScrollVertically(-1);
+        return y >= start && y >= x * DOMINANCE && !scrolls();
+    }
+
+    /** Whether the text inside has more to show up or down. One that is not shown has none, whatever it held last. */
+    private boolean scrolls() {
+        return scroller.getVisibility() == VISIBLE && (scroller.canScrollVertically(1) || scroller.canScrollVertically(-1));
     }
 
     private void finish(MotionEvent event) {

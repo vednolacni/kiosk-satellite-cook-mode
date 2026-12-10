@@ -26,6 +26,11 @@ final class Instructions {
     private Instructions() {}
 
     static String render(Recipe.Step step, double factor, boolean decimalComma) {
+        return PlainText.withoutPictures(marked(step, factor, decimalComma));
+    }
+
+    /** As render, with a Recipe.PICTURE mark still standing where each of the step's pictures was. Pages tells by them which page shows which. */
+    static String marked(Recipe.Step step, double factor, boolean decimalComma) {
         switch (step.format) {
             case TANDOOR_HTML: return tandoor(step.text, factor, decimalComma);
             case MARKDOWN: return PlainText.fromMarkdown(step.text);
