@@ -136,7 +136,7 @@ public final class MealieTest {
         assert MealieSource.seconds("45 minutes to 1 hour") == 2700 && MealieSource.seconds("30 min - 1 h") == 1800 && MealieSource.seconds("between 1 and 2 hours") == 3600;
         assert MealieSource.seconds("up to 1 hour") == 3600 && MealieSource.seconds("največ 30 minut") == 1800 && MealieSource.seconds("30 minutes max") == 1800;
         assert MealieSource.seconds("an hour and 20 minutes") == 4800 && MealieSource.seconds("two hours") == 7200 && MealieSource.seconds("1 day, up to 2 hours") == 26 * 3600;
-        assert MealieSource.seconds("20 minutes, up to 1 hour") == 1200 && MealieSource.seconds("uro in pol") == 5400;
+        assert MealieSource.seconds("20 minutes, up to 1 hour") == 1200 && MealieSource.seconds("uro in pol") == 5400 && MealieSource.seconds("1 hour to 30 minutes") == 1800;
         // Last made, with an offset or without one, which is UTC.
         assert Instant.parse("2026-11-17T18:00:00Z").equals(MealieSource.instant("2026-11-17T18:00:00"));
         assert Instant.parse("2026-11-17T17:00:00Z").equals(MealieSource.instant("2026-11-17T18:00:00+01:00")) && MealieSource.instant(null) == null;

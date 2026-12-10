@@ -175,8 +175,11 @@ final class Durations {
     private static final Pattern SETTING_BEFORE = Pattern.compile("(?<!\\p{L})(?:on|auf|na)[ \\t]+(?:maximum|max\\.?)[ \\t]+$", FLAGS);
     /** How far back a limit's words reach: "nicht länger als " is the longest. */
     private static final int LIMIT_REACH = 24;
-    /** "10 minutes maximum", "10 minutes at most" and "10 minutes au plus" say the same after the time. */
-    private static final Pattern LIMIT_AFTER = Pattern.compile("[ \\t]*(?:maximum|max\\.?|au[ \\t]+(?:plus|maximum)|at[ \\t]+(?:the[ \\t]+)?most|največ|höchstens)(?!\\p{L})", FLAGS);
+    /**
+     * "10 minutes maximum", "10 minutes at most" and "10 minutes au plus" say the same after the time. The words that also
+     * count what comes next do so only as the last thing said: "20 minutes at most altitudes", "10 minut največ dvakrat".
+     */
+    private static final Pattern LIMIT_AFTER = Pattern.compile("[ \\t]*(?:maximum|max\\.?|au[ \\t]+(?:plus|maximum)|(?:at[ \\t]+(?:the[ \\t]+)?most|največ|höchstens)(?=[ \\t]*(?:[.,;:!?)]|\\r?\\n|$)))(?!\\p{L})", FLAGS);
     /** Hours of the afternoon and evening after avant, après and pour are a time of day: "prêt pour 20 h". */
     private static final Pattern LATE_CLOCK_BEFORE = Pattern.compile("(?:^|[^\\p{L}])(?:pour|avant|après)[ \\t]+$", FLAGS);
     /** "de 12 h à 14 h" and "entre 12 h et 14 h" open and close, when they are not hours of waiting: from 7 on it is a clock. */
@@ -199,8 +202,16 @@ final class Durations {
     private static final int BETWEEN_REACH = 12;
     /** The end of "a hundred and twenty minutes" is not its number. */
     private static final Pattern HUNDRED_BEFORE = Pattern.compile("(?<!\\p{L})(?:hundred(?:[ \\t]+and)?|sto|hundert)[ \\t]+$", FLAGS);
-    /** "kuhinjsko uro nastavi na 10 minut", "vklopi uro" and "poglej na uro" name the clock, not an hour, and "na minuto" is a speed. */
-    private static final Pattern CLOCK_NAMED_BEFORE = Pattern.compile("(?<!\\p{L})(?:na|kuhinjsko|nastav\\p{L}*|navij\\p{L}*|navit\\p{L}*|naravna\\p{L}*|vklop\\p{L}*|vključ\\p{L}*|sproži\\p{L}*|pogle\\p{L}*)[ \\t]+$", FLAGS);
+    /**
+     * "kuhinjsko uro nastavi na 10 minut", "nastavi si uro", "vklopi uro", "meri z uro" and "poglej na uro" name the clock, not
+     * an hour, and "na minuto" is a speed.
+     */
+    private static final String CLOCK_VERBS = "(?:nastav|navij|navit|naravna|vklop|vključ|sproži|pogle|zažen|požen)\\p{L}*";
+    private static final Pattern CLOCK_NAMED_BEFORE = Pattern.compile("(?<!\\p{L})(?:na|z|s|kuhinjsko|" + CLOCK_VERBS + "(?:[ \\t]+(?:si|še))?)[ \\t]+$", FLAGS);
+    /** How far back that reaches: the longest of the verbs, "si" and the spaces between them. */
+    private static final int CLOCK_REACH = 32;
+    /** "Uro nastavimo na 15 minut" says the same with the verb after it. */
+    private static final Pattern CLOCK_NAMED_AFTER = Pattern.compile("[ \\t]+(?:si[ \\t]+)?" + CLOCK_VERBS + "(?!\\p{L})", FLAGS);
     /** "à 8 heures du matin" says when. */
     private static final Pattern CLOCK_AFTER = Pattern.compile("[ \\t]*(?:du[ \\t]+(?:matin|soir)|de[ \\t]+l['’]après-midi|de[ \\t]+la[ \\t]+nuit|pile|tapantes?|précises?)(?!\\p{L})", FLAGS);
     /** "entre 10 et 15 minutes", "between 10 and 15 minutes" and "10 ali 15 minut" name a choice, which times its lower end like a range. */
@@ -354,12 +365,17 @@ final class Durations {
         for (Found one : found) {
             if (one.start < end) continue;
             // The upper end of "entre 1 h 15 et 1 h 30" or of "45 minutes to 1 hour" rings too late, so it is no timer. A range
-            // rises, and one written with a dash goes from one unit up to the next.
+            // written with a dash goes from one unit up to the next.
             String gap = text.substring(end, one.start);
             boolean rises = last != null && one.seconds > last.seconds;
             boolean nextUnit = rises && (last.seconds < 60 && one.seconds >= 60 || last.seconds < 3600 && one.seconds >= 3600);
-            boolean upper = last != null && (between && ET_BETWEEN.matcher(gap).matches() || rises && RANGE_WORD.matcher(gap).matches() || nextUnit && RANGE_DASH.matcher(gap).matches());
-            between = !upper && ENTRE_BEFORE.matcher(text.substring(Math.max(0, one.start - BETWEEN_REACH), one.start)).find();
+            boolean worded = last != null && (between && ET_BETWEEN.matcher(gap).matches() || RANGE_WORD.matcher(gap).matches());
+            // The shorter end may come second, as in "between 1 hour and 30 minutes" or "from 1 hour to 30 minutes", unless it
+            // is counted back from the end: "1 uro do 10 minut pred koncem".
+            boolean falls = worded && one.seconds < last.seconds && lookingAt(FROM_THE_END, text, one.end) == null;
+            boolean upper = worded && one.seconds >= last.seconds || nextUnit && RANGE_DASH.matcher(gap).matches();
+            between = !upper && !falls && ENTRE_BEFORE.matcher(text.substring(Math.max(0, one.start - BETWEEN_REACH), one.start)).find();
+            if (falls) apart.set(apart.size() - 1, last.untimed());
             end = one.end;
             last = one;
             apart.add(upper ? one.untimed() : one);
@@ -375,7 +391,7 @@ final class Durations {
         Integer seconds = PHRASES.get(key);
         if (seconds == null) return null;
         if (FRENCH_HOURS.contains(key) && (CLOCK_BEFORE.matcher(text.substring(Math.max(0, start - 8), start)).find() || lookingAt(CLOCK_AFTER, text, phrase.end()) != null)) return null;
-        if (BARE.contains(key) && CLOCK_NAMED_BEFORE.matcher(text.substring(Math.max(0, start - 16), start)).find()) return null;
+        if (BARE.contains(key) && (CLOCK_NAMED_BEFORE.matcher(text.substring(Math.max(0, start - CLOCK_REACH), start)).find() || lookingAt(CLOCK_NAMED_AFTER, text, phrase.end()) != null)) return null;
         boolean limit = limited(text, start) || lookingAt(LIMIT_AFTER, text, phrase.end()) != null;
         int end = phrase.end();
         double total = seconds;
@@ -478,11 +494,13 @@ final class Durations {
             double lower = value(other);
             if (Double.isNaN(lower)) return null;
             if (Character.isLetter(other.charAt(0)) && unit.length() == 1) return null;
+            // A limit before the choice holds for both of its times, whichever comes first: "up to 15 or 10 minutes".
+            int from = Math.max(0, start - 40) + choice.start();
+            limit |= limited(text, from);
             if (lower <= value) {
                 value = lower;
-                start = Math.max(0, start - 40) + choice.start();
+                start = from;
                 chosen = true;
-                limit |= limited(text, start);
             }
         }
         // "Peci na 200,30 min" is a temperature and a time with the space left out, not 200 and a bit minutes.

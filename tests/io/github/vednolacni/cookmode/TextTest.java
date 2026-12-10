@@ -755,9 +755,14 @@ public final class TextTest {
         // After "between" the joining word starts the upper end, unless that end comes after it.
         assert seconds("Rest between 1 hour and 90 minutes.").equals(Collections.singletonList(3600));
         assert seconds("Rest between 1 hour and 30 minutes and 2 hours.").equals(Collections.singletonList(5400));
-        // A dash makes a range only from one unit up to the next. Between two times of one unit it mostly parts two things.
+        // The shorter end is the one to time also when it comes second, unless it is counted back from the end.
+        assert seconds("Rest between 1 hour and 30 minutes.").equals(Collections.singletonList(1800)) && seconds("Reduce the time from 1 hour to 30 minutes.").equals(Collections.singletonList(1800));
+        assert said("Rest for 1 hour to 30 minutes.").equals(Arrays.asList(3600, 1800)) && seconds("Rest for 1 hour to 30 minutes.").equals(Collections.singletonList(1800));
+        assert seconds("Peci 1 uro do 10 minut pred koncem, nato odkrij.").equals(Arrays.asList(3600, 600)) && seconds("Cook 10 minutes to 10 minutes.").equals(Collections.singletonList(600));
+        // A dash makes a range only from one unit up to the next. Between two times of one unit it may part two things, so both stay to tap.
         assert seconds("Bake 30 minutes - 1 hour.").equals(Collections.singletonList(1800)) && seconds("Bake 30 min–1 h.").equals(Collections.singletonList(1800));
         assert seconds("Sear 10 minutes - 30 minutes in the oven.").equals(Arrays.asList(600, 1800)) && seconds("Peci 30 minut – 10 minut počivaj.").equals(Arrays.asList(1800, 600));
+        assert seconds("Bake for 10 minutes – 15 minutes.").equals(Arrays.asList(600, 900));
         // Two whole times with "or" between them stay two, and so do two that only stand in one sentence.
         assert seconds("Cook 10 minutes or 15 minutes.").equals(Arrays.asList(600, 900)) && seconds("Cook for an hour or 30 minutes.").equals(Arrays.asList(3600, 1800));
         assert seconds("Cook 5 minutes to soften, 10 minutes to brown.").equals(Arrays.asList(300, 600));
@@ -777,6 +782,11 @@ public final class TextTest {
         assert seconds("Bring up to a boil and cook 5 minutes.").equals(Collections.singletonList(300)) && seconds("Keep under the broiler 5 minutes.").equals(Collections.singletonList(300));
         assert seconds("Unter Rühren 10 Minuten kochen.").equals(Collections.singletonList(600)) && seconds("Soup takes 10 minutes; max heat for 2 minutes.").equals(Arrays.asList(600, 120));
         assert seconds("Kuhaj do 10 minut.").equals(Collections.singletonList(600));
+        // After a time, the words that also count what comes next limit it only as the last thing said.
+        assert seconds("Bake for 20 minutes at most altitudes.").equals(Collections.singletonList(1200)) && seconds("Cook 10 minutes at most per side.").equals(Collections.singletonList(600));
+        assert seconds("Kuhaj 10 minut največ dvakrat.").equals(Collections.singletonList(600));
+        // A limit before a choice holds for both of its times, whichever comes first.
+        assert seconds("Cook up to 15 or 10 minutes.").isEmpty() && seconds("Cook 15 or 10 minutes.").equals(Collections.singletonList(600));
         // "On max" is a setting of the blender or the hob.
         assert seconds("Blend on max 30 seconds.").equals(Collections.singletonList(30)) && seconds("Auf max. 2 Minuten erhitzen.").equals(Collections.singletonList(120)) && seconds("Segrej na max 2 minuti.").equals(Collections.singletonList(120));
         // A limit and an upper end are still said, and their numbers are no amounts that stay as written.
@@ -836,6 +846,8 @@ public final class TextTest {
         assert seconds("Kuhinjsko uro nastavi na 10 minut.").equals(Collections.singletonList(600)) && seconds("Nastavimo uro na 5 minut.").equals(Collections.singletonList(300));
         assert seconds("Poglej na uro in počakaj 5 minut.").equals(Collections.singletonList(300)) && seconds("Mešaj s 120 obrati na minuto.").isEmpty();
         assert seconds("Vklopi uro in peci 20 minut.").equals(Collections.singletonList(1200)) && seconds("Sproži uro.").isEmpty() && seconds("Poglej uro.").isEmpty();
+        assert seconds("Nastavi si uro na 10 minut.").equals(Collections.singletonList(600)) && seconds("Uro nastavimo na 15 minut.").equals(Collections.singletonList(900)) && seconds("Meri z uro.").isEmpty();
+        assert seconds("Navito rulado uro hladi.").equals(Collections.singletonList(3600)) && seconds("Kuhaj uro, nastavi pečico.").equals(Collections.singletonList(3600));
         assert seconds("Naredi kuro in 5 minut počakaj.").equals(Collections.singletonList(300));
         // A number with a long run of spaces in it is read in one pass.
         StringBuilder spaces = new StringBuilder("Peci 1");
