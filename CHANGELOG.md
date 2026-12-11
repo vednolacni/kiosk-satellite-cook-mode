@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.1
+
+Times told in sentences.
+
+- **Added** numbers in words become timers in English, Slovenian and German: "five minutes", "twenty-five minutes", "pet minut", "po petih minutah", "fünfundzwanzig Minuten", "2 and a half hours".
+- **Added** an hour or a minute in words goes on like a number: "an hour and a quarter", "eno uro in 20 minut", "eine Stunde und 20 Minuten". Slovenian's hour and minute need no number: "peci uro", "še minuto ali dve".
+- **Changed** a choice of two times runs the shorter one, as a range does: "between 10 and 15 minutes", "10 or 15 minutes", "med 10 in 15 minut", "zwischen 10 und 15 Minuten". The longer one was timed. A timer may ring early and never late.
+- **Changed** a range whose ends each name their unit offers one timer, for its lower end: "45 minutes to 1 hour", "30 min – 1 h". Both ends were offered.
+- **Changed** a limit offers no timer in English, Slovenian and German, as in French: "up to 10 minutes", "no more than 10 minutes", "največ 10 minut", "höchstens 10 Minuten", "10 minutes at most". The hint for a long wait leaves such a time out too.
+- **Changed** with Mealie a recipe's time kept as text counts a range as its lower end: "45 minutes to 1 hour" is 45 minutes, and was the sum of both.
+- **Fixed** "Bake for an hour and 20 minutes" offered the hour and the 20 minutes as two timers. It is one of 1:20:00.
+- **Fixed** "Peci uro in 20 minut" timed only the 20 minutes.
+
 ## 0.4.0
 
 French, and the photos of a Mealie step.
