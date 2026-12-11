@@ -1902,8 +1902,10 @@ public final class ViewsTest {
         cook.showOrder(RecipeSource.Order.NAME);
         settle();
 
-        // The way home from a step is named for what is there, and a recipe being cooked keeps its card above the recipes.
+        // The way home from a step is named for what is there. The cook left the list a little way down, and comes home
+        // to the card of what is being cooked in full view at the top of it.
         tap(find("Goveji golaž"));
+        assertTrue("the list was left a little way down", scroll.getScrollY() > 0);
         tap(find(s.startCooking));
         later(400);
         tap(find(s.nextStep));
@@ -1913,26 +1915,61 @@ public final class ViewsTest {
         TextView resume = find(String.format(s.continueAt, 2));
         assertNotNull("the card of what is being cooked", resume);
         assertNull(find(s.today));
+        assertEquals("the page is at its top", 0, scroll.getScrollY());
+        assertInView(cardOf(resume));
+        assertInView(described(s.endCooking));
         assertTrue("the card is above the recipes", center(resume)[1] < center(find(s.all))[1]);
         shot("2-home-cooking");
         assertReadable("2-home-cooking");
+
+        // The card makes way for the keys and for nothing else: a search left in the field does not hide the way back.
+        tap(searchField());
+        assertNotNull(find(s.space));
+        assertNull("the card makes way for the keys", find(String.format(s.continueAt, 2)));
+        tap(find("G"));
+        tap(find("O"));
+        tap(find("L"));
+        later(600);
+        assertNotNull(find("Goveji golaž"));
+        assertNull(find("Ričet"));
+        tap(find(s.close));
+        assertNull(find(s.space));
+        assertEquals("gol", searchField().getText().toString());
+        resume = find(String.format(s.continueAt, 2));
+        assertNotNull("the card is back with the keys gone, the search still in its field", resume);
+        assertInView(cardOf(resume));
+        shot("3-home-cooking-search");
         tap(resume);
         assertNotNull(find("2 / 7"));
+        later(400);
+        tap(find(s.nextStep));
+        assertNotNull(find("3 / 7"));
+        // Home again with the search still there: the card has the new step, in full view.
+        tap(described(s.recipes));
+        assertEquals("gol", searchField().getText().toString());
+        resume = find(String.format(s.continueAt, 3));
+        assertNotNull(resume);
+        assertInView(cardOf(resume));
+        assertNull(find("Ričet"));
+        tap(described(s.cancel));
+        assertEquals("", searchField().getText().toString());
+        settle();
+        assertNotNull(find("Ričet"));
+        assertInView(cardOf(find(String.format(s.continueAt, 3))));
 
         // The plan is back on the first page as soon as the setting says so, and gone again with it.
-        tap(described(s.recipes));
         values.put("showPlan", true);
         cook.configure(values);
         settle();
         assertNotNull(find(s.today));
         assertNotNull(find("Ostanki"));
-        assertNotNull("what is being cooked stays", find(String.format(s.continueAt, 2)));
+        assertNotNull("what is being cooked stays", find(String.format(s.continueAt, 3)));
         assertEquals(3, inRow("Ričet"));
         values.put("showPlan", false);
         cook.configure(values);
         settle();
         assertNull(find(s.today));
-        assertNotNull(find(String.format(s.continueAt, 2)));
+        assertInView(cardOf(find(String.format(s.continueAt, 3))));
         assertEquals(5, inRow("Ričet"));
         assertTrue(cook.cooking());
     }
@@ -1982,12 +2019,14 @@ public final class ViewsTest {
         open();
         assertNull(find(s.today));
         assertEquals("four to a row, where two stand beside the plan", 4, inRow("Ričet"));
+        assertNotNull("the date and its buttons", described(s.retry));
         shot("1-home");
         assertReadable("1-home");
         // The keys leave little height: the date makes way, and what is found shows above them, four to a row as before.
         TextView search = searchField();
         tap(search);
         assertNotNull(find(s.space));
+        assertNull("the date makes way for the keys", described(s.retry));
         tap(find("J"));
         tap(find("U"));
         tap(find("H"));
@@ -1998,6 +2037,7 @@ public final class ViewsTest {
         assertSame(search, searchField());
         shot("1-search");
         tap(find(s.close));
+        assertNotNull("the date is back with the keys gone", described(s.retry));
         tap(described(s.cancel));
         assertEquals("", searchField().getText().toString());
         settle();
@@ -2312,6 +2352,12 @@ public final class ViewsTest {
             }
         }
         throw new AssertionError("No picture beside " + view);
+    }
+
+    /** The whole card of the recipe being cooked, from a line of its words. */
+    private static View cardOf(TextView line) {
+        assertNotNull("no card of what is being cooked", line);
+        return (View) pictureBeside(line).getParent();
     }
 
     /** How many places the row of the grid with this recipe has, the empty ones at its end included. */

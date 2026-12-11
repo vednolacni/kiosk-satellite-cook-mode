@@ -297,7 +297,9 @@ final class HomeScreen implements Screen {
      * While searching, what is found goes first. On a wide screen the plan can stay beside it, unless the keys leave too
      * little height on a short screen. That comes and goes with the keys, which start their own touch wait as they go.
      * Keys coming up start no wait, except on a short screen, where the date makes way and the search field and the
-     * results move up under the finger, so a press that lands twice would open the recipe now under it.
+     * results move up under the finger, so a press that lands twice would open the recipe now under it. With the plan
+     * turned off, the card of what is being cooked is all that stands above the results: it makes way for the keys and
+     * is back when they go, since a search left in the field must not hide the way back to the step.
      */
     private void showSearching() {
         boolean searching = keypad.open() || !typed.isEmpty();
@@ -311,7 +313,7 @@ final class HomeScreen implements Screen {
             regrid(cramped ? columnsAlone : columnsBeside);
             return;
         }
-        plan.setVisibility(searching ? View.GONE : View.VISIBLE);
+        plan.setVisibility((withPlan ? searching : keypad.open()) ? View.GONE : View.VISIBLE);
         recipesTitle.setVisibility(searching || !withPlan ? View.GONE : View.VISIBLE);
     }
 
@@ -366,8 +368,12 @@ final class HomeScreen implements Screen {
         images.newest();
         if (model.resumeAt > 0) plan.addView(resumeCard(model), parts.wide(4));
         if (!withPlan) {
-            // The card keeps the order chips under it a little further off.
-            if (model.resumeAt > 0) plan.addView(new View(parts.context()), new LinearLayout.LayoutParams(1, parts.px(8)));
+            if (model.resumeAt > 0) {
+                // The card keeps the order chips under it a little further off.
+                plan.addView(new View(parts.context()), new LinearLayout.LayoutParams(1, parts.px(8)));
+                // It is new at the top of a list the cook may have left further down, and it is the way back to the step.
+                gridScroll.scrollTo(0, 0);
+            }
             return;
         }
         boolean first = true;
