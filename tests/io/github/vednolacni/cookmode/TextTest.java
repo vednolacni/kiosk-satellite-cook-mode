@@ -438,19 +438,23 @@ public final class TextTest {
         values.put("ringMinutes", 50.0);
         values.put("swipeSteps", false);
         values.put("dockOnTop", false);
+        values.put("showPlan", false);
         values.put("kioskNode", "esphome.ks-kitchen_announce");
         Settings settings = new Settings(values);
         assert "tda_abc".equals(settings.apiToken) && settings.textSize == 34 && settings.textMost == 56;
-        assert settings.tone == Settings.Tone.BEEPS && settings.mediaStream && settings.ringMinutes == 10 && !settings.swipeSteps && !settings.dockOnTop;
+        assert settings.tone == Settings.Tone.BEEPS && settings.mediaStream && settings.ringMinutes == 10 && !settings.swipeSteps && !settings.dockOnTop && !settings.showPlan;
         assert "ks_kitchen".equals(settings.kioskNode);
         Settings defaults = new Settings(new HashMap<String, Object>());
-        assert defaults.apiToken.isEmpty() && defaults.textSize == 28 && defaults.textMost == 44 && defaults.tone == Settings.Tone.ALARM && !defaults.mediaStream && defaults.ringMinutes == 3 && defaults.swipeSteps && defaults.dockOnTop;
+        assert defaults.apiToken.isEmpty() && defaults.textSize == 28 && defaults.textMost == 44 && defaults.tone == Settings.Tone.ALARM && !defaults.mediaStream && defaults.ringMinutes == 3 && defaults.swipeSteps && defaults.dockOnTop && defaults.showPlan;
         // A line break pasted along with the token would end up in the header's error, and so in the status.
         values.put("apiToken", " tda_\nabc\r\n");
         assert "tda_abc".equals(new Settings(values).apiToken);
-        // The words are read by position, so the last ones show that both languages kept their order.
+        // The words are read by position, so the last ones show that every language kept their order.
         assert "Delete".equals(Strings.ENGLISH.erase) && "More servings".equals(Strings.ENGLISH.moreServings) && "Start timer 5 min".equals(String.format(Strings.ENGLISH.startTimer, "5 min"));
         assert "Izbriši".equals(Strings.SLOVENIAN.erase) && "Manj porcij".equals(Strings.SLOVENIAN.fewerServings) && "Zaženi časovnik %s".equals(Strings.SLOVENIAN.startTimer);
+        assert "Back to the recipes".equals(Strings.ENGLISH.backToRecipes) && "Nazaj na recepte".equals(Strings.SLOVENIAN.backToRecipes) && "Retour aux recettes".equals(Strings.FRENCH.backToRecipes);
+        // The last of them is still followed by the meal slots, which a Norish names from the end of the list.
+        assert "Dessert".equals(Strings.of("English", Settings.App.MEALIE).slot("dessert")) && "Prigrizek".equals(Strings.of("Slovenščina", Settings.App.NORISH).slot("Snack")) && "Petit-déjeuner".equals(Strings.of("Français", Settings.App.NORISH).slot("Breakfast"));
         assert "1 porcijo".equals(Strings.SLOVENIAN.servingsFor(1, "")) && "2 porciji".equals(Strings.SLOVENIAN.servingsFor(2, "")) && "1 serving".equals(Strings.ENGLISH.servingsFor(1, ""));
         assert "ks_a".equals(Settings.node("KS_A_announce")) && "dedo_babi".equals(Settings.slug("Dedo&babi")) && "".equals(Settings.slug("  "));
         // Only letters, digits and underscores make a node; anything else is read as none, and the node is worked out.

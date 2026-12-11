@@ -1872,6 +1872,160 @@ public final class ViewsTest {
         assertNotNull(find("Zelenjavna juha"));
     }
 
+    // The first page without the meal plan, for a household that does not plan.
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void withoutThePlanTheRecipesTakeTheWholePage() {
+        Map<String, Object> values = settings("Slovenščina");
+        values.put("showPlan", false);
+        begin("no-plan", true, values);
+        open();
+        assertNull("no day of the plan", find(s.today));
+        assertNull("no meal of the plan", find("Ostanki"));
+        assertNotNull(find(s.all));
+        // Five recipes to a row across the page, where three stand beside the plan.
+        assertEquals(5, inRow("Ričet"));
+        assertTrue("the search field runs the width of the page", searchField().getWidth() > content.getWidth() * 9 / 10);
+        // The plan is still read, for Home Assistant.
+        assertTrue(String.valueOf(host.entities.get("today_meals")).contains("Ostanki"));
+        shot("1-home");
+        assertReadable("1-home");
+
+        // A new question starts at the top of its answer, and with nothing above the recipes that is the top of the page.
+        ScrollView scroll = enclosingScroll(find("Ričet"));
+        scroll.scrollTo(0, theme.px(120));
+        layout();
+        assertTrue("this list is meant to scroll", scroll.getScrollY() > 0);
+        cook.showOrder(RecipeSource.Order.RECENT);
+        settle();
+        assertEquals("the answer starts at its top", 0, scroll.getScrollY());
+        cook.showOrder(RecipeSource.Order.NAME);
+        settle();
+
+        // The way home from a step is named for what is there, and a recipe being cooked keeps its card above the recipes.
+        tap(find("Goveji golaž"));
+        tap(find(s.startCooking));
+        later(400);
+        tap(find(s.nextStep));
+        assertNotNull(find("2 / 7"));
+        assertNull("the first page is no meal plan here", described(s.plan));
+        tap(described(s.recipes));
+        TextView resume = find(String.format(s.continueAt, 2));
+        assertNotNull("the card of what is being cooked", resume);
+        assertNull(find(s.today));
+        assertTrue("the card is above the recipes", center(resume)[1] < center(find(s.all))[1]);
+        shot("2-home-cooking");
+        assertReadable("2-home-cooking");
+        tap(resume);
+        assertNotNull(find("2 / 7"));
+
+        // The plan is back on the first page as soon as the setting says so, and gone again with it.
+        tap(described(s.recipes));
+        values.put("showPlan", true);
+        cook.configure(values);
+        settle();
+        assertNotNull(find(s.today));
+        assertNotNull(find("Ostanki"));
+        assertNotNull("what is being cooked stays", find(String.format(s.continueAt, 2)));
+        assertEquals(3, inRow("Ričet"));
+        values.put("showPlan", false);
+        cook.configure(values);
+        settle();
+        assertNull(find(s.today));
+        assertNotNull(find(String.format(s.continueAt, 2)));
+        assertEquals(5, inRow("Ričet"));
+        assertTrue(cook.cooking());
+    }
+
+    @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
+    public void withoutThePlanAStandingTabletStartsWithTheRecipes() {
+        foodPhotos = true;
+        english = true;
+        Map<String, Object> values = settings("English");
+        values.put("showPlan", false);
+        begin("no-plan-port", false, values);
+        open();
+        assertNull(find(s.today));
+        assertNull(find("Leftovers"));
+        assertNull("the recipes need no title with nothing above them", find(s.recipes));
+        assertFalse("the photos are in", picturesPending(content));
+        // The order chips come right under the search field, where the plan was.
+        TextView all = find(s.all);
+        TextView search = searchField();
+        float gap = center(all)[1] - all.getHeight() / 2f - (center(search)[1] + search.getHeight() / 2f);
+        assertTrue("the chips are " + gap + " px under the search field", gap >= 0 && gap <= theme.px(16));
+        assertEquals("as many to a row as with the plan", 3, inRow("Lasagne"));
+        shot("1-home");
+        assertReadable("1-home");
+        // The keys coming and going bring no title back.
+        tap(search);
+        assertNotNull(find(s.space));
+        tap(find(s.close));
+        assertNull(find(s.space));
+        assertNull(find(s.recipes));
+        assertNotNull(find(s.all));
+        // With the plan on the page again it has its days, and the recipes their title under them.
+        values.put("showPlan", true);
+        cook.configure(values);
+        settle();
+        assertNotNull(find(s.today));
+        assertNotNull(find("Leftovers"));
+        assertNotNull(find(s.recipes));
+        assertEquals(3, inRow("Lasagne"));
+    }
+
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void withoutThePlanASmallTabletCooksToTheLastPageAndBack() {
+        Map<String, Object> values = settings("Slovenščina");
+        values.put("showPlan", false);
+        begin("no-plan-small", true, values);
+        open();
+        assertNull(find(s.today));
+        assertEquals("four to a row, where two stand beside the plan", 4, inRow("Ričet"));
+        shot("1-home");
+        assertReadable("1-home");
+        // The keys leave little height: the date makes way, and what is found shows above them, four to a row as before.
+        TextView search = searchField();
+        tap(search);
+        assertNotNull(find(s.space));
+        tap(find("J"));
+        tap(find("U"));
+        tap(find("H"));
+        later(600);
+        assertNull(find("Ričet"));
+        assertInView(find("Bučna juha"));
+        assertEquals(4, inRow("Bučna juha"));
+        assertSame(search, searchField());
+        shot("1-search");
+        tap(find(s.close));
+        tap(described(s.cancel));
+        assertEquals("", searchField().getText().toString());
+        settle();
+        assertNotNull(find("Ričet"));
+
+        // The last page leads back to the recipes, by that name.
+        tap(find("Goveji golaž"));
+        tap(find(s.startCooking));
+        for (int i = 0; i < 8 && find(s.finish) == null; i++) {
+            later(400);
+            tap(find(s.nextStep));
+        }
+        later(400);
+        tap(find(s.finish));
+        assertNotNull(find(s.enjoy));
+        assertNull("no meal plan to go back to", find(s.backToPlan));
+        TextView back = find(s.backToRecipes);
+        assertWholeLabel(back);
+        assertInView(back);
+        assertInView(find(s.endCooking));
+        shot("9-finish");
+        assertReadable("9-finish");
+        tap(back);
+        assertNotNull(find(s.all));
+        assertNull(find(String.format(s.continueAt, 7)));
+        assertFalse(cook.cooking());
+    }
+
     // Setting up.
 
     /** These tests move the wall clock and the main thread's time apart, which on a tablet only setting the clock does. */
@@ -2158,6 +2312,13 @@ public final class ViewsTest {
             }
         }
         throw new AssertionError("No picture beside " + view);
+    }
+
+    /** How many places the row of the grid with this recipe has, the empty ones at its end included. */
+    private int inRow(String recipe) {
+        TextView name = find(recipe);
+        assertNotNull("no recipe " + recipe, name);
+        return ((ViewGroup) ((View) pictureBeside(name).getParent()).getParent()).getChildCount();
     }
 
     private void press(View view) {

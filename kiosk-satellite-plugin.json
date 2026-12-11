@@ -49,6 +49,14 @@
       "description": "Copy it right after creating it: Tandoor shows it only briefly, Norish and Mealie only once. It goes only to the address above. A Fleet Management profile with Plugin secrets copies it to every tablet, so with Norish, which allows a key 500 requests an hour, keep Cook Mode out of such a profile. A configuration export does not hold it, so a replaced tablet needs it again."
     },
     {
+      "key": "showPlan",
+      "type": "boolean",
+      "title": "Show the meal plan",
+      "default": true,
+      "group": "Meal plan",
+      "description": "Turn off if you do not plan meals. The first page then gives its whole width to the recipes and the search. The plan is still read, for the Today's meals sensor and the Cook today's meal action."
+    },
+    {
       "key": "planDays",
       "type": "number",
       "title": "Days of the meal plan",
@@ -58,6 +66,10 @@
       "step": 1,
       "unit": "days",
       "group": "Meal plan",
+      "visibleWhen": {
+        "key": "showPlan",
+        "equals": true
+      },
       "description": "Today and the days after it. Meals planned today come first, one tap from cooking. Norish shares only this week and this month, so with it the plan ends at the later of the two."
     },
     {

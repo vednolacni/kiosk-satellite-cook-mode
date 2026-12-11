@@ -39,6 +39,8 @@ final class Model {
     // Home.
     final String date;
     final boolean configured;
+    /** Whether the meal plan has its place on the first page. Without it the recipes take the whole page. */
+    final boolean showsPlan;
     final List<Day> days;
     final boolean planLoading;
     final String query;
@@ -90,7 +92,7 @@ final class Model {
           Recipe recipe, String recipeName, String recipeImage, boolean recipeLoading, double servings, double factor, Set<Recipe.Ingredient> checked,
           List<Recipe.Ingredient> ingredients, int resumeAt, int pageNumber, int pageCount, String stepTitle, List<StepText.Run> runs, StepText.Run ownTimer,
           List<Recipe.Ingredient> stepIngredients, String previousPeek, String nextPeek, String readyAround, boolean canRead, boolean swipes, String fixedNote, boolean canLogCooked, boolean logged,
-          String planNote, List<String> stepPictures) {
+          String planNote, List<String> stepPictures, boolean showsPlan) {
         this.page = page;
         this.pageVersion = pageVersion;
         this.strings = strings;
@@ -101,6 +103,7 @@ final class Model {
         this.confirmLabel = confirmLabel;
         this.date = date;
         this.configured = configured;
+        this.showsPlan = showsPlan;
         this.days = days;
         this.planLoading = planLoading;
         this.query = query;

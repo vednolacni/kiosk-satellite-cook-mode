@@ -28,6 +28,8 @@ final class Settings {
     final App app;
     final String serverUrl;
     final String apiToken;
+    /** Whether the first page shows the meal plan. Off, for a household that does not plan, the plan is still read. */
+    final boolean showPlan;
     final int planDays;
     /** The step text's smallest size in sp, for its longest steps. */
     final int textSize;
@@ -65,6 +67,7 @@ final class Settings {
         // A line break pasted along with it would fail in the request's header, with the token in the error's words.
         String token = text(values.get("apiToken")).replaceAll("\\p{Cntrl}", "");
         apiToken = token.regionMatches(true, 0, "Bearer ", 0, 7) ? token.substring(7).trim() : token;
+        showPlan = !Boolean.FALSE.equals(values.get("showPlan"));
         planDays = clamp(number(values.get("planDays"), 7), 1, 14);
         switch (text(values.get("textSize"))) {
             case "Normal":

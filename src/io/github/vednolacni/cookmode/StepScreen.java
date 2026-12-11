@@ -121,7 +121,7 @@ final class StepScreen implements Screen {
         }
     }
 
-    StepScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean wide, int heightPx, boolean panelOpen, Runnable openTimers, View strip) {
+    StepScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean withPlan, boolean wide, int heightPx, boolean panelOpen, Runnable openTimers, View strip) {
         this.parts = parts;
         this.actions = actions;
         this.images = images;
@@ -154,7 +154,8 @@ final class StepScreen implements Screen {
         titlesAt.setMarginStart(parts.px(12));
         titlesAt.setMarginEnd(parts.px(12));
         header.addView(titles, titlesAt);
-        header.addView(parts.iconButton("mdi:home-outline", strings.plan, "onSurface", 48, actions::home));
+        // The first page is named for what it shows: the meal plan, or only the recipes where the plan is turned off.
+        header.addView(parts.iconButton("mdi:home-outline", withPlan ? strings.plan : strings.recipes, "onSurface", 48, actions::home));
         header.addView(parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close), gapped(48));
         page.addView(header, parts.wide());
 

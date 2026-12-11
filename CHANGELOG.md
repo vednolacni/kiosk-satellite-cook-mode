@@ -2,8 +2,9 @@
 
 ## 0.4.1
 
-Times told in sentences.
+Times told in sentences, and a first page without the meal plan.
 
+- **Added** a setting for a household that does not plan meals, **Show the meal plan**. Turned off, the first page gives its whole width to the recipes and the search, and a recipe being cooked keeps its card above them. The plan is still read, for the **Today's meals** sensor and **Cook today's meal**.
 - **Added** numbers in words become timers in English, Slovenian and German: "five minutes", "twenty-five minutes", "pet minut", "po petih minutah", "fünfundzwanzig Minuten", "2 and a half hours".
 - **Added** an hour or a minute in words goes on like a number: "an hour and a quarter", "eno uro in 20 minut", "eine Stunde und 20 Minuten". Slovenian's hour and minute need no number: "peci uro", "še minuto ali dve".
 - **Changed** a choice of two times runs the shorter one, as a range does: "between 10 and 15 minutes", "10 or 15 minutes", "med 10 in 15 minut", "zwischen 10 und 15 Minuten". The longer one was timed. A timer may ring early and never late.

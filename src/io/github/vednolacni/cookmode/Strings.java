@@ -91,6 +91,8 @@ final class Strings {
     final String moreServings;
     /** Takes a timer's duration. TalkBack offers it for each timer in the step's text. */
     final String startTimer;
+    /** The way back from the last page where the first page shows no meal plan. */
+    final String backToRecipes;
     private final DateTimeFormatter longDate;
     private final DateTimeFormatter shortDate;
     /** The meal slots of Norish and Mealie in this language, by the name the app sends. Empty where they stay as they come. */
@@ -121,7 +123,7 @@ final class Strings {
         "{app} is not answering this API {key} for a while, because it made too many requests. Give each tablet its own {key}.",
         "{app} shares only this week and this month of the meal plan.",
         "{app} refused the API {key}. If it has worked before, wait up to an hour: Norish 0.25 refuses a good {key} after 500 requests with no hour's pause. Otherwise create a new one under Settings > User > API keys.",
-        "Delete", "Fewer servings", "More servings", "Start timer %s",
+        "Delete", "Fewer servings", "More servings", "Start timer %s", "Back to the recipes",
         "Breakfast", "Lunch", "Dinner", "Snack", "Side", "Drink", "Dessert",
     };
 
@@ -145,7 +147,7 @@ final class Strings {
         "{app} temu API {key}u nekaj časa ne odgovarja, ker je poslal preveč zahtev. Vsaka tablica naj ima svoj {key}.",
         "{app} deli le jedilnik tega tedna in tega meseca.",
         "{app} je zavrnil API {key}. Če je prej deloval, počakaj do eno uro: Norish 0.25 zavrne tudi dober {key}, ki je poslal 500 zahtev brez urnega premora. Sicer ustvari novega v Norishu pod Settings > User > API keys.",
-        "Izbriši", "Manj porcij", "Več porcij", "Zaženi časovnik %s",
+        "Izbriši", "Manj porcij", "Več porcij", "Zaženi časovnik %s", "Nazaj na recepte",
         "Zajtrk", "Kosilo", "Večerja", "Prigrizek", "Priloga", "Pijača", "Sladica",
     };
 
@@ -174,7 +176,7 @@ final class Strings {
         "{app} ne répond plus à {this key} pour un moment, car il a reçu trop de requêtes. Donnez à chaque tablette {own key}.",
         "{app} ne partage que la semaine et le mois en cours du planning des repas.",
         "{app} a refusé {the key}. Si elle a déjà fonctionné, attendez jusqu’à une heure : Norish 0.25 refuse même une bonne clé après 500 requêtes sans pause d’une heure. Sinon, créez-en une nouvelle sous Settings > User > API keys.",
-        "Effacer", "Moins de portions", "Plus de portions", "Lancer le minuteur %s",
+        "Effacer", "Moins de portions", "Plus de portions", "Lancer le minuteur %s", "Retour aux recettes",
         "Petit-déjeuner", "Déjeuner", "Dîner", "Collation", "Accompagnement", "Boisson", "Dessert",
     };
 
@@ -355,6 +357,7 @@ final class Strings {
         fewerServings = words[i++];
         moreServings = words[i++];
         startTimer = words[i++];
+        backToRecipes = words[i++];
     }
 
     /** The Language setting's choice, for the recipe app. Auto follows the device. */

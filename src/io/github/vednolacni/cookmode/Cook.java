@@ -1920,7 +1920,7 @@ final class Cook implements Ui.Actions {
             recipe, recipeName, recipeImage, recipeLoading, servings, factor, copyChecked(),
             recipe == null ? Collections.<Recipe.Ingredient>emptyList() : recipe.ingredients(), resumeAt, pageNumber, pages.size(), stepTitle, runs, ownTimer,
             stepIngredients, peek(pageIndex - 1), peek(pageIndex + 1), readyAround, settings.voice != Settings.Voice.OFF, settings.swipeSteps, fixedNote, canLog, logged,
-            cut ? strings.planCut : "", stepPictures);
+            cut ? strings.planCut : "", stepPictures, settings.showPlan);
     }
 
     private Set<Recipe.Ingredient> copyChecked() {

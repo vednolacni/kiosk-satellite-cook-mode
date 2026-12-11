@@ -34,7 +34,7 @@ final class FinishScreen implements Screen {
     private final TextView logged;
     private String shownImage;
 
-    FinishScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, int heightPx) {
+    FinishScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean withPlan, int heightPx) {
         this.parts = parts;
         this.actions = actions;
         this.images = images;
@@ -80,7 +80,8 @@ final class FinishScreen implements Screen {
         Choices ways = new Choices(parts.context());
         ways.setDividerDrawable(gap);
         ways.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
-        ways.addView(parts.pill(strings.backToPlan, false, actions::backToPlan), parts.wrap());
+        // The way back names what the first page shows, which is only the recipes where the plan is turned off.
+        ways.addView(parts.pill(withPlan ? strings.backToPlan : strings.backToRecipes, false, actions::backToPlan), parts.wrap());
         ways.addView(parts.pill(strings.endCooking, false, actions::endCooking), parts.wrap());
         center.addView(ways, centered(8));
 

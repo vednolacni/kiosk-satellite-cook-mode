@@ -45,6 +45,8 @@ final class CookView extends FrameLayout {
     private HomeScreen home;
     private Model.Page shownPage;
     private Strings shownStrings;
+    /** Whether the pages were built for a first page with the meal plan. Its coming or going builds them anew, as a language does. */
+    private boolean shownPlan;
     private long shownVersion = -1;
     private int width;
     private int height;
@@ -71,7 +73,7 @@ final class CookView extends FrameLayout {
 
     void show(Model next) {
         model = next;
-        if (holder == null || next.strings != shownStrings) rebuild();
+        if (holder == null || next.strings != shownStrings || next.showsPlan != shownPlan) rebuild();
         else showModel();
     }
 
@@ -140,6 +142,7 @@ final class CookView extends FrameLayout {
         setBackgroundColor(parts.theme().color("surface"));
         Strings strings = model.strings;
         shownStrings = strings;
+        shownPlan = model.showsPlan;
 
         LinearLayout column = parts.column();
         LinearLayout bar = parts.row();
@@ -241,11 +244,11 @@ final class CookView extends FrameLayout {
             case RECIPE:
                 return new RecipeScreen(parts, actions, images, current.strings, wide, height);
             case STEP:
-                return new StepScreen(parts, actions, images, current.strings, wide, height, ingredientsOpen, timerViews::openSheet, timerViews.strip());
+                return new StepScreen(parts, actions, images, current.strings, current.showsPlan, wide, height, ingredientsOpen, timerViews::openSheet, timerViews.strip());
             case FINISH:
-                return new FinishScreen(parts, actions, images, current.strings, height);
+                return new FinishScreen(parts, actions, images, current.strings, current.showsPlan, height);
             default:
-                if (home == null) home = new HomeScreen(parts, actions, images, current.strings, wide, width, height, this::underFingerChanged);
+                if (home == null) home = new HomeScreen(parts, actions, images, current.strings, wide, current.showsPlan, width, height, this::underFingerChanged);
                 return home;
         }
     }

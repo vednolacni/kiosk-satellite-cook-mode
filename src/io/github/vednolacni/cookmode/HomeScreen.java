@@ -16,8 +16,9 @@ import java.util.Locale;
 
 /**
  * The first page: the meal, the plan and every recipe. Today's meals come first, one tap from cooking, and the recipes
- * are there for anyone who does not plan at all. The two lists update apart from the search field, which keeps what is
- * typed in it through every answer.
+ * are there for anyone who does not plan at all. A household that never plans can turn the plan off, and the recipes
+ * take the whole page. The two lists update apart from the search field, which keeps what is typed in it through every
+ * answer.
  */
 final class HomeScreen implements Screen {
     private static final long SEARCH_AFTER_MS = 500L;
@@ -25,6 +26,9 @@ final class HomeScreen implements Screen {
     private static final int CELL_WIDTH_DP = 240;
     /** How narrow a grid cell may get before the grid drops a column. */
     private static final int CELL_MIN_DP = 170;
+    /** The most recipes in a row with the plan on the page, and with the page to themselves. */
+    private static final int COLUMNS_MOST = 5;
+    private static final int COLUMNS_MOST_NO_PLAN = 8;
     /**
      * Below this height the keys shrink, and while they are up the date and, beside the results, the plan make way, so a
      * row of results stays in view above them with its names.
@@ -36,11 +40,14 @@ final class HomeScreen implements Screen {
     private final Ui.Actions actions;
     private final Images images;
     private final Runnable underFinger;
-    /** How many recipes a row of the grid holds beside the plan, and with the whole width to itself. */
+    /** How many recipes a row of the grid holds as the page is built, and when a plan beside it has made way. */
     private final int columnsBeside;
     private final int columnsAlone;
     private int columns;
-    private final boolean wide;
+    /** Whether the meal plan is on the page, which Show the meal plan turns off. */
+    private final boolean withPlan;
+    /** Whether the plan has a pane of its own beside the recipes, as it does on a wide screen. */
+    private final boolean beside;
     private final boolean shortScreen;
     private final View root;
     private final View header;
@@ -73,16 +80,18 @@ final class HomeScreen implements Screen {
     private String answered;
     private boolean listLoading;
 
-    HomeScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean wide, int widthPx, int heightPx, Runnable underFinger) {
+    HomeScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean wide, boolean withPlan, int widthPx, int heightPx, Runnable underFinger) {
         this.parts = parts;
         this.actions = actions;
         this.images = images;
         this.underFinger = underFinger;
-        this.wide = wide;
-        // The recipes get the wider column next to the plan, or all of a narrow screen.
-        int gridWidth = wide ? widthPx * 7 / 12 : widthPx;
-        columnsBeside = Math.max(2, Math.min(5, (gridWidth - parts.px(32)) / parts.px(CELL_MIN_DP)));
-        columnsAlone = Math.max(2, Math.min(5, (widthPx - parts.px(72)) / parts.px(CELL_MIN_DP)));
+        this.withPlan = withPlan;
+        beside = wide && withPlan;
+        // The recipes get the wider column next to the plan, or all of a screen with no plan beside them. A wide screen
+        // without the plan is all recipes, in as many columns as keep a cell its width.
+        int gridWidth = beside ? widthPx * 7 / 12 : widthPx;
+        columnsBeside = Math.max(2, Math.min(withPlan ? COLUMNS_MOST : COLUMNS_MOST_NO_PLAN, (gridWidth - parts.px(32)) / parts.px(CELL_MIN_DP)));
+        columnsAlone = Math.max(2, Math.min(COLUMNS_MOST, (widthPx - parts.px(72)) / parts.px(CELL_MIN_DP)));
         columns = columnsBeside;
         shortScreen = heightPx < parts.px(SHORT_SCREEN_DP);
 
@@ -133,8 +142,10 @@ final class HomeScreen implements Screen {
         grid.addView(footer, parts.wide());
         grid.addView(new View(parts.context()), new LinearLayout.LayoutParams(1, parts.px(20)));
         recipesTitle = parts.text(strings.recipes, 16, 700, "onSurface", 1);
+        // With no plan above them the recipes need no title of their own.
+        if (!withPlan) recipesTitle.setVisibility(View.GONE);
 
-        if (wide) {
+        if (beside) {
             LinearLayout panes = parts.row();
             panes.setGravity(Gravity.TOP);
             panes.setBaselineAligned(false);
@@ -295,13 +306,13 @@ final class HomeScreen implements Screen {
         boolean headerWas = header.getVisibility() == View.VISIBLE;
         header.setVisibility(cramped ? View.GONE : View.VISIBLE);
         if (headerWas && cramped) underFinger.run();
-        if (wide) {
+        if (beside) {
             planPane.setVisibility(cramped ? View.GONE : View.VISIBLE);
             regrid(cramped ? columnsAlone : columnsBeside);
             return;
         }
         plan.setVisibility(searching ? View.GONE : View.VISIBLE);
-        recipesTitle.setVisibility(searching ? View.GONE : View.VISIBLE);
+        recipesTitle.setVisibility(searching || !withPlan ? View.GONE : View.VISIBLE);
     }
 
     private TextView orderChip(String label, RecipeSource.Order order) {
@@ -340,11 +351,13 @@ final class HomeScreen implements Screen {
 
     private void showPlan(Model model) {
         List<RecipeSource.Planned> meals = new ArrayList<>();
-        for (Model.Day day : model.days) meals.addAll(day.meals);
+        if (withPlan) for (Model.Day day : model.days) meals.addAll(day.meals);
         // What the rows show and nothing else, since building them again under a finger takes its tap: the day, which names
         // today and tomorrow, whether there is anything to say about an empty today, and the card of what is being cooked.
-        boolean loadingToday = model.planLoading && model.days.get(0).meals.isEmpty();
-        String state = model.date + "|" + loadingToday + "|" + model.resumeAt + (model.resumeAt > 0 ? "|" + model.recipeName + "|" + model.recipeImage : "") + "|" + model.planNote;
+        // With the plan turned off that card is all there is.
+        String cooking = model.resumeAt + (model.resumeAt > 0 ? "|" + model.recipeName + "|" + model.recipeImage : "");
+        boolean loadingToday = withPlan && model.planLoading && model.days.get(0).meals.isEmpty();
+        String state = withPlan ? model.date + "|" + loadingToday + "|" + cooking + "|" + model.planNote : cooking;
         if (meals.equals(shownMeals) && state.equals(shownPlanState)) return;
         shownMeals.clear();
         shownMeals.addAll(meals);
@@ -352,6 +365,11 @@ final class HomeScreen implements Screen {
         plan.removeAllViews();
         images.newest();
         if (model.resumeAt > 0) plan.addView(resumeCard(model), parts.wide(4));
+        if (!withPlan) {
+            // The card keeps the order chips under it a little further off.
+            if (model.resumeAt > 0) plan.addView(new View(parts.context()), new LinearLayout.LayoutParams(1, parts.px(8)));
+            return;
+        }
         boolean first = true;
         for (Model.Day day : model.days) {
             TextView heading = parts.text(day.label, first ? 18 : 15, 700, "onSurfaceVariant", 1);
@@ -450,8 +468,10 @@ final class HomeScreen implements Screen {
         // The answer to a new question starts at its top. Loading more of the same stays where it is.
         String question = model.query + "|" + model.order;
         if (!model.recipesLoading && !question.equals(answered)) {
-            // On a narrow screen the plan can be above the list, and the cook is not looking for that.
-            if (answered != null) gridScroll.scrollTo(0, Math.min(gridScroll.getScrollY(), wide || plan.getVisibility() != View.VISIBLE ? 0 : orders.getTop()));
+            // With no pane of its own the plan, or the card of what is being cooked, can be above the list, and the cook is
+            // not looking for that.
+            boolean above = !beside && plan.getVisibility() == View.VISIBLE && plan.getChildCount() > 0;
+            if (answered != null) gridScroll.scrollTo(0, Math.min(gridScroll.getScrollY(), above ? orders.getTop() : 0));
             answered = question;
         }
     }

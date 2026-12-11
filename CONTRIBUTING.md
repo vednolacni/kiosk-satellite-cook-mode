@@ -129,7 +129,7 @@ Translate as you would say it at the stove, and have someone fluent read it befo
    - `servingsWord()`: the word after a number of servings, for every number, halves included. French says *1½ portion* and *2 portions*. Slovenian has four forms.
    - `unitForm()`: which of a unit's names follows an amount, as an index into your columns in `Units`.
 3. **`Strings.java`**: the words.
-   - A list such as `GERMAN_WORDS`, with the same 75 texts in exactly the order of `ENGLISH_WORDS`. The order is what ties a text to its place on the screen. The last seven are the meal slots: Breakfast, Lunch, Dinner, Snack, Side, Drink, Dessert.
+   - A list such as `GERMAN_WORDS`, with the same 76 texts in exactly the order of `ENGLISH_WORDS`. The order is what ties a text to its place on the screen. The last seven are the meal slots: Breakfast, Lunch, Dinner, Snack, Side, Drink, Dessert.
    - Keep each `%s` and `%d`, and keep them in the order English has them.
    - Words in braces, such as `{app}`, `{key}` and `{recent}`, are filled in for each recipe app by the language's own method, like `french(app)`. Add braces of your own where grammar asks for them: French has `{the key}`, `{of the key}` and `{this key}`, since *le jeton* and *la clé* take different words around them.
    - That method also gives the `Locale` and two date patterns, the long one for the header and the short one for the days of the meal plan.

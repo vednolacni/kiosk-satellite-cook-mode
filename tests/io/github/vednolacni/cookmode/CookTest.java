@@ -2048,6 +2048,36 @@ public final class CookTest {
         elsewhere.put("serverUrl", "http://other:80");
         cook.configure(elsewhere);
         assert !host.overlays.containsKey(Cook.DOCK) && ui.dock.isEmpty();
+
+        // The meal plan can leave the first page, for a household that does not plan. The page is built anew, and the
+        // plan in hand stays: Home Assistant still has today's meals, and Cook today's meal still finds one.
+        fresh(settings());
+        net.runAll();
+        cook.execute("openCookMode");
+        net.runAll();
+        assert ui.model.showsPlan && ui.model.days.get(0).meals.size() == 2;
+        Map<String, Object> noPlan = settings();
+        noPlan.put("showPlan", false);
+        long shown = ui.model.pageVersion;
+        int planReads = planCalls();
+        cook.configure(noPlan);
+        net.runAll();
+        assert !ui.model.showsPlan && ui.model.pageVersion > shown && ui.model.page == Model.Page.HOME;
+        assert planCalls() == planReads : "Hiding the plan reads nothing again";
+        assert "Lunch: Pancakes; Lunch: Leftovers".equals(host.entities.get("today_meals")) && host.status.startsWith("Connected. 2 meals planned today.") : host.status;
+        cook.execute("cookToday");
+        net.runAll();
+        assert ui.model.page == Model.Page.RECIPE && ui.model.recipe != null && !ui.model.showsPlan;
+        // The plan goes on being read while it is off the page, so what it is read for stays true.
+        ui.run(Cook.PLAN_REFRESH_MS);
+        net.runAll();
+        assert planCalls() == planReads + 1 : source.calls;
+        cook.configure(settings());
+        assert ui.model.showsPlan && planCalls() == planReads + 1;
+        // A plugin that starts with the plan off has it off from its first page.
+        fresh(noPlan);
+        net.runAll();
+        assert !ui.model.showsPlan && planCalls() == 1 : source.calls;
     }
 
     /** A tablet with no battery can start with its clock behind, and a timer must still ring once it knows the time. */
