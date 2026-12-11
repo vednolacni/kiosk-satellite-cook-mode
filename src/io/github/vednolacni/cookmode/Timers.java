@@ -3,6 +3,7 @@ package io.github.vednolacni.cookmode;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -14,6 +15,7 @@ final class Timers {
 
     /** A snapshot of one timer for the views. */
     static final class Timer {
+        /** Positive for a timer of this plugin's own. The kiosk's timers, which the views show too, have a negative one. */
         final int id;
         final String label;
         final int total;
@@ -27,11 +29,18 @@ final class Timers {
         final long value;
         /**
          * The name of the recipe that started it, when that is not the recipe open now and its name is known, or empty.
-         * Its label names only the step, and step 3 of one recipe must not read as step 3 of the next.
+         * Its label names only the step, and step 3 of one recipe must not read as step 3 of the next. For a timer another
+         * kiosk shares, the name of that kiosk.
          */
         final String from;
+        /** Whether a minute more or less can be set. Always true for the plugin's own timers. */
+        final boolean canEdit;
 
         Timer(int id, String label, int total, State state, int left, String recipe, int step, long value, String from) {
+            this(id, label, total, state, left, recipe, step, value, from, true);
+        }
+
+        Timer(int id, String label, int total, State state, int left, String recipe, int step, long value, String from, boolean canEdit) {
             this.id = id;
             this.label = label;
             this.total = total;
@@ -41,6 +50,7 @@ final class Timers {
             this.step = step;
             this.value = value;
             this.from = from;
+            this.canEdit = canEdit;
         }
 
         /** The label with the recipe in front when it is another one, for the words that show no recipe of their own. */
@@ -85,6 +95,15 @@ final class Timers {
             this.step = step;
         }
     }
+
+    /** Ringing first, then by time left, so the most urgent is first. */
+    static final Comparator<Timer> URGENT_FIRST = (a, b) -> {
+        if (a.state == State.RINGING || b.state == State.RINGING) {
+            if (a.state != b.state) return a.state == State.RINGING ? -1 : 1;
+        }
+        if (a.left != b.left) return Integer.compare(a.left, b.left);
+        return Integer.compare(a.id, b.id);
+    };
 
     private final List<Entry> entries = new ArrayList<>();
     private int nextId = 1;
@@ -255,13 +274,7 @@ final class Timers {
     List<Timer> list(long now, String current) {
         List<Timer> list = new ArrayList<>();
         for (Entry entry : entries) list.add(snapshot(entry, now, current));
-        Collections.sort(list, (a, b) -> {
-            if (a.state == State.RINGING || b.state == State.RINGING) {
-                if (a.state != b.state) return a.state == State.RINGING ? -1 : 1;
-            }
-            if (a.left != b.left) return Integer.compare(a.left, b.left);
-            return Integer.compare(a.id, b.id);
-        });
+        Collections.sort(list, URGENT_FIRST);
         return list;
     }
 

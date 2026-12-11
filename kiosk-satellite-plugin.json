@@ -190,6 +190,14 @@
       "description": "The sound stops after this long. The timer stays on the screen until someone stops it, or the kiosk restarts more than half an hour after it rang."
     },
     {
+      "key": "kioskTimers",
+      "type": "boolean",
+      "title": "Use the kiosk's timers",
+      "default": false,
+      "group": "Timers",
+      "description": "Start timers on the kiosk itself, so its own alarm rings and its other kiosks can share them, and list all of its timers here. Needs Kiosk Satellite 2026.12.11 or later. Where the kiosk cannot start one, Cook Mode keeps its own. In the kiosk's Settings > Timers, set Show timers as to Audio only, or its timer view covers the recipe."
+    },
+    {
       "key": "dockCorner",
       "type": "select",
       "title": "Corner of the timer card",

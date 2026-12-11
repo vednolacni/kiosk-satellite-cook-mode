@@ -86,6 +86,7 @@ Each [release](https://github.com/vednolacni/kiosk-satellite-cook-mode/releases/
 | | Test the timer sound | Rings for a few seconds and reports the volume, so a silent alarm shows before dinner. |
 | | Corner of the timer card | Where the small card sits while the panel is closed. |
 | | Timer card over everything | Also over the screensaver, except a black one until a timer rings, and over the kiosk's menu and its camera views. |
+| | Use the kiosk's timers | Off by default. Starts timers on the kiosk itself and lists all of its timers. See [The kiosk's own timers](#the-kiosks-own-timers). |
 | Read aloud | Voice | Off, Tablet voice or Home Assistant. |
 | | ESPHome node of this kiosk | Only if reading fails. See [Reading aloud](#reading-aloud). |
 | | Read each step by itself | Otherwise only when asked. |
@@ -94,6 +95,14 @@ Each [release](https://github.com/vednolacni/kiosk-satellite-cook-mode/releases/
 | | Close the list when the screensaver starts | Only the first page. A recipe being cooked stays. |
 | Advanced | Show advanced settings | Shows the row below. |
 | | Saved session | Written by the plugin, for a restart. Emptied, it is forgotten at the next restart, unless a change writes it again first, or the save every half hour while a recipe is being cooked, every 65 minutes with Norish 0.25. End cooking and stopping the timers forget it for good. |
+
+### The kiosk's own timers
+
+With **Use the kiosk's timers** on, a timer started here is started on the kiosk, so its own alarm rings, and its other kiosks can share it. The timer sheet and the card then list every timer the kiosk has, also the ones other kiosks share, with the name of that kiosk. Only the timers Cook Mode started return to their recipe's step. A minute more or less is offered only for a timer the kiosk lets anyone change. Stop the alarm stops the kiosk's ring, and the alarm sound of Cook Mode stays quiet for those timers.
+
+It needs Kiosk Satellite 2026.12.11 or later. On an older one, Cook Mode finds out when it starts and keeps its own timers, as it does where the kiosk cannot start a timer or for a time of a day or more. If the kiosk fails to start one, Cook Mode waits a few seconds for it to show up before it starts its own, so a tap makes one timer. If the kiosk's timer shows up after Cook Mode started its own, within a minute, Cook Mode takes its own away again, unless it is already ringing, paused or changed. Past that minute, or then, both can ring. Turning the setting off leaves running timers where they are.
+
+In the kiosk's **Settings > Timers**, set **Show timers as** to **Audio only**. Otherwise the kiosk's full screen Timers view covers the recipe.
 
 ### Creating the token or key
 

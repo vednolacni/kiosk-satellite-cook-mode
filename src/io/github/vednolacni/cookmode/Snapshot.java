@@ -33,8 +33,18 @@ final class Snapshot {
         final long value;
         final String recipe;
         final int step;
+        /**
+         * The kiosk's id for a timer it keeps, which then has no times here: the kiosk knows them. Only which recipe and
+         * step it belongs to is saved. Empty for the plugin's own timers.
+         */
+        final String kioskId;
 
         SavedTimer(String label, int total, boolean paused, long value, String recipe, int step) {
+            this(label, total, paused, value, recipe, step, "");
+        }
+
+        SavedTimer(String label, int total, boolean paused, long value, String recipe, int step, String kioskId) {
+            this.kioskId = kioskId;
             this.label = label;
             this.total = total;
             this.paused = paused;
@@ -111,7 +121,10 @@ final class Snapshot {
                     named = "";
                 }
             }
-            saved.add(Arrays.<Object>asList(label, timer.total, timer.paused ? 1 : 0, timer.value, named, timer.step));
+            List<Object> item = new ArrayList<>(Arrays.<Object>asList(label, timer.total, timer.paused ? 1 : 0, timer.value, named, timer.step));
+            // An older version reads six and leaves the rest, so a timer of the kiosk's reads as one of its own that is long gone.
+            if (!timer.kioskId.isEmpty()) item.add(timer.kioskId);
+            saved.add(item);
         }
         if (!ids.isEmpty()) values.put("i", ids);
         values.put("m", saved);
@@ -139,7 +152,7 @@ final class Snapshot {
                     if (named.equals(SAME_RECIPE)) named = recipe;
                 }
                 timers.add(new SavedTimer(Json.text(timer.get(0)), (int) Json.integer(timer.get(1), 0), Json.integer(timer.get(2), 0) == 1,
-                    Json.integer(timer.get(3), 0), named, (int) Json.integer(timer.get(5), -1)));
+                    Json.integer(timer.get(3), 0), named, (int) Json.integer(timer.get(5), -1), timer.size() > 6 ? Json.text(timer.get(6)) : ""));
             }
             return new Snapshot(Json.text(values.get("d")), Json.integer(values.get("t"), 0), recipe, Json.text(values.get("n")), Json.number(values.get("s"), 0),
                 (int) Json.integer(values.get("p"), 0), Json.integer(values.get("b"), 0), timers);

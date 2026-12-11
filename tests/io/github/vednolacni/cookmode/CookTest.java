@@ -40,11 +40,16 @@ public final class CookTest {
         /** KS refuses commands and calls, as it does with too many pending. */
         boolean refuse;
         boolean refuseOverlays;
+        /** The kiosk's timers need Kiosk Satellite 2026.12.11, and an older one refuses the event. */
+        boolean olderKiosk;
+        /** The answers still owed to getTimers and startTimer, in the order asked. */
+        final List<CommandCallback> timerAnswers = new ArrayList<>();
         public void executeCommand(String command, Map<String, Object> arguments, CommandCallback callback) {
             assert arguments.size() <= 2 && callback != null;
             if (refuse) throw new IllegalStateException("At most 8 KS commands may be pending");
             commands.add(command);
             commandArguments.add(arguments);
+            if ("getTimers".equals(command) || "startTimer".equals(command)) timerAnswers.add(callback);
             if ("getDeviceInfo".equals(command)) {
                 if (deviceFailures > 0) {
                     deviceFailures--;
@@ -55,7 +60,11 @@ public final class CookTest {
             }
         }
         public void updateSettings(Map<String, Object> values) { saved.putAll(values); }
-        public void subscribe(String event) { subscriptions.add(event); }
+        public void subscribe(String event) {
+            if (olderKiosk && "timers.state".equals(event)) throw new IllegalArgumentException("Unknown event: " + event);
+            subscriptions.add(event);
+        }
+        public void unsubscribe(String event) { subscriptions.remove(event); }
         public void haCall(Map<String, Object> message, CommandCallback callback) {
             assert !message.containsKey("id");
             if (refuse) throw new IllegalStateException("At most 8 KS commands may be pending");
@@ -242,6 +251,7 @@ public final class CookTest {
         startAndHome();
         cookingFlow();
         timers();
+        kioskTimers();
         screen();
         voice();
         commands();
@@ -779,6 +789,292 @@ public final class CookTest {
         assert cook.timers().size() == Timers.MAX && host.overlays.containsKey(Cook.DOCK) && "".equals(ui.dock);
         for (Timers.Timer timer : cook.timers()) cook.cancelTimer(timer.id);
         assert !host.overlays.containsKey(Cook.DOCK);
+    }
+
+    static Map<String, Object> kioskTimer(String id, String name, int seconds, String state, boolean canEdit, String origin) {
+        Map<String, Object> timer = new LinkedHashMap<>();
+        timer.put("id", id);
+        timer.put("name", name);
+        timer.put("duration", (double) seconds);
+        timer.put("remaining", (double) ("ringing".equals(state) ? 0 : seconds));
+        timer.put("active", "running".equals(state));
+        timer.put("finished", "ringing".equals(state));
+        timer.put("origin", origin);
+        timer.put("canEdit", canEdit);
+        timer.put("endsAt", "running".equals(state) ? (Object) (double) (clock.millis() + seconds * 1000L) : null);
+        return timer;
+    }
+
+    @SafeVarargs
+    static Map<String, Object> kioskState(boolean canStart, Map<String, Object>... timers) {
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("canStart", canStart);
+        state.put("now", (double) clock.millis());
+        state.put("timers", new ArrayList<Object>(Arrays.asList(timers)));
+        return state;
+    }
+
+    /** Cooking Pancakes with the kiosk's timers on, once the kiosk has said it can start them. */
+    static void kioskCooking() {
+        Map<String, Object> values = settings();
+        values.put("kioskTimers", true);
+        fresh(values);
+        cooking();
+        host.timerAnswers.remove(0).onResult(true, kioskState(true), null);
+    }
+
+    /** The timers of the kiosk, started here and shared: each is followed, controlled and rung by the kiosk. */
+    static void kioskTimers() {
+        // Off, which is the default: nothing is asked of the kiosk.
+        fresh(settings());
+        cooking();
+        cook.startTimer("5 min", 300);
+        assert !host.subscriptions.contains("timers.state") && host.count("getTimers") == 0 && host.count("startTimer") == 0 && cook.timers().size() == 1 && cook.timers().get(0).id > 0;
+
+        // A kiosk too old to have them: the subscription is refused, and the own timers do it all.
+        Map<String, Object> on = settings();
+        on.put("kioskTimers", true);
+        fresh(settings());
+        host.olderKiosk = true;
+        cook.configure(on);
+        cooking();
+        cook.startTimer("5 min", 300);
+        assert host.count("getTimers") == 0 && host.count("startTimer") == 0 && cook.timers().size() == 1 && cook.timers().get(0).id > 0;
+
+        // Until the kiosk has said it can start timers, the plugin keeps them. Not for a time the kiosk does not take either.
+        fresh(on);
+        assert host.subscriptions.contains("timers.state") && host.count("getTimers") == 1;
+        cooking();
+        cook.startTimer("5 min", 300);
+        assert host.count("startTimer") == 0 && cook.timers().size() == 1;
+        cook.cancelTimer(cook.timers().get(0).id);
+        host.timerAnswers.remove(0).onResult(true, kioskState(false), null);
+        cook.startTimer("5 min", 300);
+        assert host.count("startTimer") == 0 && cook.timers().get(0).id > 0;
+        cook.cancelTimer(cook.timers().get(0).id);
+        cook.onEvent("ks.timers.state", kioskState(true));
+        cook.startTimer("A day", 86400);
+        assert host.count("startTimer") == 0 && cook.timers().size() == 1;
+        cook.cancelTimer(cook.timers().get(0).id);
+
+        // One tap asks the kiosk, which starts it. The timer comes with the event, linked to its step, and rings there.
+        cook.startTimer("5 min", 300);
+        assert host.count("startTimer") == 1 && cook.timers().isEmpty();
+        Map<String, Object> asked = host.commandArguments.get(host.commands.lastIndexOf("startTimer"));
+        assert "300".equals(asked.get("seconds")) && "Step 1 · 5 min".equals(asked.get("name"));
+        host.timerAnswers.remove(0).onResult(true, null, null);
+        assert !cook.stepTimer("5 min", 300) : "One press, one timer, also before the timer shows";
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k1", "Step 1 · 5 min", 300, "running", true, ""), kioskTimer("k2", "Pasta", 600, "running", false, "Hallway")));
+        List<Timers.Timer> list = cook.timers();
+        assert list.size() == 2 && list.get(0).id < 0 && list.get(1).id < 0 && list.get(0).id != list.get(1).id;
+        Timers.Timer mine = list.get(0);
+        assert "Step 1 · 5 min".equals(mine.label) && mine.left == 300 && "7".equals(mine.recipe) && mine.step == 0 && mine.canEdit && mine.from.isEmpty();
+        Timers.Timer shared = list.get(1);
+        assert "Pasta".equals(shared.label) && !shared.canEdit && "Hallway".equals(shared.from) && shared.recipe.isEmpty() && shared.step == -1;
+        assert Double.valueOf(2).equals(host.entities.get("timers")) && "Step 1 · 5 min 11:05".equals(nextTimer(11, 5)) && !cook.stepTimer("5 min", 300);
+        // It counts down from its end, though the kiosk says nothing while it runs down.
+        clock.seconds(100);
+        assert cook.timers().get(0).left == 200;
+        assert !ui.posted(Cook.DUE_CHECK_MS) : "The kiosk's timers are not due here";
+
+        // Pause, resume, a minute more or less and cancel go to the kiosk, and only where it lets anyone change the time.
+        host.commands.clear();
+        host.commandArguments.clear();
+        cook.pauseTimer(mine.id);
+        cook.addToTimer(mine.id, 60);
+        cook.addToTimer(mine.id, -60);
+        cook.addToTimer(shared.id, 60);
+        cook.pauseTimer(shared.id);
+        assert host.commands.equals(Arrays.asList("controlTimer", "setTimerRemaining", "setTimerRemaining", "controlTimer")) : host.commands;
+        assert "k1".equals(host.commandArguments.get(0).get("id")) && "pause".equals(host.commandArguments.get(0).get("action"));
+        assert "260".equals(host.commandArguments.get(1).get("seconds")) && "140".equals(host.commandArguments.get(2).get("seconds")) && "k2".equals(host.commandArguments.get(3).get("id"));
+        host.commands.clear();
+        host.commandArguments.clear();
+        cook.cancelTimer(shared.id);
+        cook.resumeTimer(mine.id);
+        assert host.commands.equals(Arrays.asList("controlTimer")) && "cancel".equals(host.commandArguments.get(0).get("action")) : "Nothing to resume while it runs";
+        assert cook.timers().size() == 2 : "It goes when the kiosk says so";
+        cook.pauseTimer(-99);
+        assert host.commands.size() == 1 : "A timer the kiosk does not list is not asked about";
+
+        // The kiosk rings, and Cook Mode keeps quiet: no sound of its own, but the screen, the trigger and the entity.
+        clock.seconds(200);
+        int stops = host.count("stopScreensaver");
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k1", "Step 1 · 5 min", 300, "ringing", true, ""), kioskTimer("k2", "Pasta", 600, "running", false, "Hallway")));
+        assert !ui.alarm && ui.alarmStarts == 0 && host.triggers.contains("timerDone") && Boolean.TRUE.equals(host.entities.get("timer_ringing"));
+        assert host.count("stopScreensaver") == stops + 1 && ui.screenOn && cook.timers().get(0).state == Timers.State.RINGING;
+        // The same state again is no new ring.
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k1", "Step 1 · 5 min", 300, "ringing", true, ""), kioskTimer("k2", "Pasta", 600, "running", false, "Hallway")));
+        assert Collections.frequency(host.triggers, "timerDone") == 1;
+        // Stop the alarm dismisses the kiosk's ring. The first command is not a silence of ours: there is none to make.
+        host.commands.clear();
+        host.commandArguments.clear();
+        cook.execute("stopAlarm");
+        assert host.commands.equals(Arrays.asList("controlTimer")) && "dismiss".equals(host.commandArguments.get(0).get("action")) && "k1".equals(host.commandArguments.get(0).get("id"));
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k2", "Pasta", 600, "running", false, "Hallway")));
+        assert Boolean.FALSE.equals(host.entities.get("timer_ringing")) && cook.timers().size() == 1 && !ui.alarm;
+        // The kiosk's timers, shared ones too, show on the dock with the panel closed.
+        cook.close();
+        assert host.overlays.containsKey(Cook.DOCK);
+
+        // An own timer, kept where the kiosk could not start one, and the kiosk's ring together. Each keeps its own way:
+        // Stop silences the sound of ours and dismisses the kiosk's ring.
+        cook.onEvent("ks.timers.state", kioskState(false, kioskTimer("k2", "Pasta", 600, "running", false, "Hallway")));
+        cook.startTimer("Own", 60);
+        assert host.count("startTimer") == 0 && cook.timers().size() == 2;
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k2", "Pasta", 600, "running", false, "Hallway"), kioskTimer("k3", "Bell", 30, "ringing", true, "")));
+        clock.seconds(60);
+        ui.run(Cook.DUE_CHECK_MS);
+        assert ui.alarm && Boolean.TRUE.equals(host.entities.get("timer_ringing"));
+        host.commands.clear();
+        host.commandArguments.clear();
+        cook.stopAlarm();
+        assert !ui.alarm && host.commands.equals(Arrays.asList("controlTimer")) && "k3".equals(host.commandArguments.get(0).get("id")) && "dismiss".equals(host.commandArguments.get(0).get("action"));
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k2", "Pasta", 600, "running", false, "Hallway")));
+        assert cook.timers().size() == 1 && !ringingNow();
+        // A gesture at a ring that is the kiosk's alone has nothing of ours to silence, so it stops it.
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k2", "Pasta", 600, "ringing", false, "Hallway")));
+        host.commands.clear();
+        host.commandArguments.clear();
+        cook.execute("nextStep");
+        assert host.commands.equals(Arrays.asList("controlTimer")) && "dismiss".equals(host.commandArguments.get(0).get("action"));
+        // One more minute on the next to ring passes over a timer that nobody can change.
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k2", "Pasta", 60, "running", false, "Hallway"), kioskTimer("k4", "Mine", 90, "running", true, "")));
+        host.commands.clear();
+        host.commandArguments.clear();
+        cook.execute("addMinute");
+        assert host.commands.equals(Arrays.asList("setTimerRemaining")) && "k4".equals(host.commandArguments.get(0).get("id")) && "150".equals(host.commandArguments.get(0).get("seconds"));
+        // One more minute starts a ringing timer again, where it can be changed.
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k2", "Pasta", 600, "ringing", false, "Hallway"), kioskTimer("k4", "Mine", 90, "ringing", true, "")));
+        host.commands.clear();
+        host.commandArguments.clear();
+        clock.seconds(1);
+        cook.execute("addMinute");
+        assert host.commands.equals(Arrays.asList("setTimerRemaining")) && "k4".equals(host.commandArguments.get(0).get("id")) && "60".equals(host.commandArguments.get(0).get("seconds"));
+        assert cook.timers().get(0).id < cook.timers().get(1).id : "The sheet lists them in the order they came";
+
+        // A start the kiosk refuses waits a few seconds for its timer. If none shows, the plugin starts one, counting from the tap.
+        kioskCooking();
+        cook.startTimer("5 min", 300);
+        host.timerAnswers.remove(0).onResult(false, null, "Voice Satellite is off");
+        assert cook.timers().isEmpty() && ui.posted(KioskFollower.FALLBACK_WAIT_MS);
+        clock.seconds(KioskFollower.FALLBACK_WAIT_MS / 1000);
+        ui.run(KioskFollower.FALLBACK_WAIT_MS);
+        List<Timers.Timer> own = cook.timers();
+        assert own.size() == 1 && own.get(0).id > 0 && own.get(0).left == 300 - KioskFollower.FALLBACK_WAIT_MS / 1000 && "Step 1 · 5 min".equals(own.get(0).label) && own.get(0).step == 0;
+        cook.cancelTimer(own.get(0).id);
+        // The same when the kiosk answers too slowly, and its timer shows up late and alone.
+        cook.startTimer("5 min", 300);
+        clock.seconds(KioskFollower.COMMAND_TIMEOUT_MS / 1000);
+        host.timerAnswers.remove(0).onResult(false, null, "The command timed out");
+        clock.seconds(1);
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("late", "Step 1 · 5 min", 300, "running", true, "")));
+        clock.seconds(KioskFollower.FALLBACK_WAIT_MS / 1000);
+        ui.tasks.clear();
+        assert cook.timers().size() == 1 && cook.timers().get(0).id < 0 && "7".equals(cook.timers().get(0).recipe) : "One tap, one timer";
+
+        // The kiosk's timer after the plugin has started its own for the tap: one timer is left, the kiosk's, and it goes
+        // to the step. Not when the own one has been changed by hand since, which stays.
+        kioskCooking();
+        cook.startTimer("5 min", 300);
+        host.timerAnswers.remove(0).onResult(false, null, "Voice Satellite is off");
+        clock.seconds(KioskFollower.FALLBACK_WAIT_MS / 1000);
+        ui.run(KioskFollower.FALLBACK_WAIT_MS);
+        assert cook.timers().size() == 1 && cook.timers().get(0).id > 0;
+        clock.seconds(20);
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("after", "Step 1 · 5 min", 300, "running", true, "")));
+        assert cook.timers().size() == 1 && cook.timers().get(0).id < 0 && cook.timers().get(0).step == 0 && !ui.alarm : "One tap, one timer";
+        assert !cook.stepTimer("5 min", 300);
+        kioskCooking();
+        cook.startTimer("5 min", 300);
+        host.timerAnswers.remove(0).onResult(false, null, "Voice Satellite is off");
+        clock.seconds(KioskFollower.FALLBACK_WAIT_MS / 1000);
+        ui.run(KioskFollower.FALLBACK_WAIT_MS);
+        cook.addToTimer(cook.timers().get(0).id, 60);
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("after", "Step 1 · 5 min", 300, "running", true, "")));
+        assert cook.timers().size() == 2 : "An own timer someone has changed is left to them";
+        // No answer at all in eight seconds and then the wait: the plugin's own timer, counting from the tap.
+        kioskCooking();
+        cook.startTimer("5 min", 300);
+        clock.seconds((KioskFollower.COMMAND_TIMEOUT_MS + KioskFollower.FALLBACK_WAIT_MS) / 1000);
+        ui.run(KioskFollower.COMMAND_TIMEOUT_MS + KioskFollower.FALLBACK_WAIT_MS);
+        assert cook.timers().size() == 1 && cook.timers().get(0).id > 0 && cook.timers().get(0).left == 300 - 12 : cook.timers();
+        // Accepted and then nothing, for as long as the plugin remembers: never an own timer.
+        kioskCooking();
+        cook.startTimer("5 min", 300);
+        host.timerAnswers.remove(0).onResult(true, null, null);
+        clock.seconds(KioskFollower.ACCEPTED_KEEP_MS / 1000 + 5);
+        ui.run(KioskFollower.ACCEPTED_KEEP_MS);
+        assert cook.timers().isEmpty();
+
+        // The kiosk starts a timer over when its time is changed, and the step's chip still knows it for the one it started.
+        kioskCooking();
+        cook.startTimer("5 min", 300);
+        host.timerAnswers.remove(0).onResult(true, null, null);
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("late", "Step 1 · 5 min", 300, "running", true, "")));
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("late", "Step 1 · 5 min", 420, "running", true, "")));
+        assert !cook.stepTimer("5 min", 300) && cook.timers().size() == 1;
+
+        // Accepted, the kiosk's timer is the only one, however long it takes to show.
+        cook.cancelTimer(cook.timers().get(0).id);
+        cook.onEvent("ks.timers.state", kioskState(true));
+        cook.startTimer("2 min", 120);
+        host.timerAnswers.remove(0).onResult(true, null, null);
+        clock.seconds(30);
+        assert cook.timers().isEmpty();
+
+        // Off again while a timer runs: the timer stays on the kiosk, and the plugin lets go of it.
+        Map<String, Object> off = settings();
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("k5", "Step 1 · 2 min", 120, "running", true, "")));
+        assert cook.timers().size() == 1;
+        cook.configure(off);
+        assert !host.subscriptions.contains("timers.state") && cook.timers().isEmpty();
+        int startsBefore = host.count("startTimer");
+        cook.startTimer("1 min", 60);
+        assert cook.timers().size() == 1 && cook.timers().get(0).id > 0 && host.count("startTimer") == startsBefore;
+        // On again later reads the kiosk once more.
+        cook.configure(on);
+        assert host.subscriptions.contains("timers.state") && host.count("getTimers") == 2;
+
+        // A restart: the saved session says which timer is whose, and no times. The kiosk still has one of the two.
+        kioskCooking();
+        cook.next();
+        cook.startTimer("Sauce", 600);
+        host.timerAnswers.remove(0).onResult(true, null, null);
+        cook.startTimer("Rest", 120);
+        host.timerAnswers.remove(0).onResult(true, null, null);
+        cook.onEvent("ks.timers.state", kioskState(true, kioskTimer("a-1", "Step 2 · Sauce", 600, "running", true, ""), kioskTimer("a-2", "Step 2 · Rest", 120, "running", true, "")));
+        ui.run(Cook.SAVE_AFTER_MS);
+        String state = (String) host.saved.get("resumeState");
+        Snapshot snapshot = Snapshot.decode(state);
+        assert snapshot.timers.size() == 2 && "a-1".equals(snapshot.timers.get(0).kioskId) && snapshot.timers.get(0).value == 0 && snapshot.timers.get(0).total == 0 && snapshot.timers.get(0).step == 1;
+        Map<String, Object> again = new LinkedHashMap<>(on);
+        again.put("resumeState", state);
+        clock.minutes(1);
+        Host restarted = new Host();
+        FakeUi newUi = new FakeUi();
+        Net newNet = new Net();
+        Cook newCook = new Cook(newUi, clock, newNet, settings -> source);
+        newCook.start(restarted, again);
+        // The kiosk answers after the saved session has been read. It has "a-2" only, and a timer that is not ours.
+        restarted.timerAnswers.remove(0).onResult(true, kioskState(true, kioskTimer("a-2", "Step 2 · Rest", 120, "running", true, ""), kioskTimer("z", "Pasta", 60, "running", true, "")), null);
+        newNet.runAll();
+        List<Timers.Timer> back = newCook.timers();
+        assert back.size() == 2 && newCook.timers().get(0).id < 0;
+        Timers.Timer rest = null;
+        for (Timers.Timer timer : back) if (timer.label.contains("Rest")) rest = timer;
+        assert rest != null && "7".equals(rest.recipe) && rest.step == 1 && rest.left == 120;
+        for (Timers.Timer timer : back) if (timer.label.equals("Pasta")) assert timer.recipe.isEmpty();
+        // Nor does a timer of the kiosk's come back as one of the plugin's own where the option is off.
+        Map<String, Object> plain = new LinkedHashMap<>(settings());
+        plain.put("resumeState", state);
+        Cook offCook = new Cook(new FakeUi(), clock, new Net(), settings -> source);
+        offCook.start(new Host(), plain);
+        assert offCook.timers().isEmpty();
+    }
+
+    static boolean ringingNow() {
+        return Boolean.TRUE.equals(host.entities.get("timer_ringing"));
     }
 
     static String nextTimer(int hour, int minute) {

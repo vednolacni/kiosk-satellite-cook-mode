@@ -42,6 +42,8 @@ final class TimerViews {
 
     private final FrameLayout alarm;
     private final TextView alarmLabels;
+    /** One more minute for the ringing timers, which only shows while one of them can take it. */
+    private final TextView more;
     private List<Timers.Timer> latest = new ArrayList<>();
 
     TimerViews(Parts parts, Ui.Actions actions, Strings strings, Runnable underFinger) {
@@ -104,7 +106,7 @@ final class TimerViews {
         alarmLabels.setGravity(Gravity.CENTER);
         ringing.addView(alarmLabels, parts.wide(6));
         LinearLayout buttons = parts.row();
-        TextView more = parts.pill("+" + strings.duration(1), false, this::oneMoreMinute);
+        more = parts.pill("+" + strings.duration(1), false, this::oneMoreMinute);
         more.setMinHeight(parts.px(72));
         buttons.addView(more, parts.wrap());
         TextView stop = parts.pill(strings.stop, "mdi:bell-off", true, actions::stopAlarm);
@@ -233,12 +235,15 @@ final class TimerViews {
         if (paused) words.addView(parts.text(strings.paused, 13, 500, "onSurfaceVariant", 1), parts.wide());
         row.addView(words, parts.fill(1));
         if (timer.state != Timers.State.RINGING) {
-            row.addView(change("−", -60, timer.id), parts.wrap());
-            row.addView(change("+", 60, timer.id), parts.after(8));
+            // The kiosk's timers that it does not let anyone change have no minute to take or add.
+            if (timer.canEdit) {
+                row.addView(change("−", -60, timer.id), parts.wrap());
+                row.addView(change("+", 60, timer.id), parts.after(8));
+            }
             row.addView(parts.iconButton(paused ? "mdi:play" : "mdi:pause", paused ? strings.resume : strings.pause, "onSurface", 48, () -> {
                 if (paused) actions.resumeTimer(timer.id);
                 else actions.pauseTimer(timer.id);
-            }), gap(8));
+            }), timer.canEdit ? gap(8) : gap(0));
         }
         // Deleting a timer cannot be undone, so it sits further off than the rest, with its own glyph rather than the
         // sheet's close: a wet finger meant for pause should not drop a long braise.
@@ -280,17 +285,20 @@ final class TimerViews {
 
     private void showAlarm(List<Timers.Timer> timers) {
         StringBuilder labels = new StringBuilder();
+        boolean more = false;
         for (Timers.Timer timer : timers) {
             if (timer.state != Timers.State.RINGING) continue;
             if (labels.length() > 0) labels.append('\n');
             labels.append(timer.shown());
+            more |= timer.canEdit;
         }
+        this.more.setVisibility(more ? View.VISIBLE : View.GONE);
         alarm.setVisibility(labels.length() > 0 ? View.VISIBLE : View.GONE);
         alarmLabels.setText(labels);
     }
 
     private void oneMoreMinute() {
-        for (Timers.Timer timer : latest) if (timer.state == Timers.State.RINGING) actions.addToTimer(timer.id, 60);
+        for (Timers.Timer timer : latest) if (timer.state == Timers.State.RINGING && timer.canEdit) actions.addToTimer(timer.id, 60);
     }
 
     // Shared.
@@ -298,7 +306,7 @@ final class TimerViews {
     /** The timers in order with their states and whose they are, which opening another recipe changes. The numbers change without it. */
     private static String key(List<Timers.Timer> timers) {
         StringBuilder key = new StringBuilder();
-        for (Timers.Timer timer : timers) key.append(timer.id).append(timer.state.ordinal()).append(timer.from).append(',');
+        for (Timers.Timer timer : timers) key.append(timer.id).append(timer.state.ordinal()).append(timer.from).append(timer.canEdit).append(',');
         return key.toString();
     }
 

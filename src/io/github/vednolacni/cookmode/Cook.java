@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -107,7 +108,13 @@ final class Cook implements Ui.Actions {
     private final Sources sources;
     private final Awake awake;
     private final Timers timers = new Timers();
+    /** Set while the kiosk's own timers are used. Null otherwise. */
+    private KioskFollower follower;
+    /** The views' ids for the kiosk's timers, which are negative and never reused, and the kiosk's own ids behind them. */
+    private final Map<String, Integer> viewIds = new HashMap<>();
+    private final Map<Integer, String> kioskIds = new HashMap<>();
     private final Runnable dueTask = this::due;
+    private final Runnable askedTask = this::askedDue;
     private final Runnable planTask = this::planTick;
     private final Runnable midnightTask = this::midnight;
     private final Runnable idleTask = this::idleCheck;
@@ -290,11 +297,16 @@ final class Cook implements Ui.Actions {
     private void restore(Snapshot saved) {
         long now = clock.millis();
         int missed = 0;
+        Map<String, KioskFollower.Link> kept = new LinkedHashMap<>();
         for (Snapshot.SavedTimer timer : saved.timers) {
-            if (!timer.paused && now - timer.value > LATE_RING_MS) missed++;
+            if (!timer.kioskId.isEmpty()) {
+                // The kiosk keeps its time. Only where this one belongs is kept, and only while the kiosk still has it.
+                kept.put(timer.kioskId, new KioskFollower.Link(timer.recipe, !timer.recipe.isEmpty() && timer.recipe.equals(saved.recipe) ? saved.name : "", timer.step, 0));
+            } else if (!timer.paused && now - timer.value > LATE_RING_MS) missed++;
             // Only the recipe being cooked has its name saved, so only its timers get it back.
             else timers.restore(timer.label, timer.total, timer.paused, timer.value, timer.recipe, !timer.recipe.isEmpty() && timer.recipe.equals(saved.recipe) ? saved.name : "", timer.step);
         }
+        if (follower != null) follower.restore(kept);
         // KS may have answered late. A recipe opened in the meantime is the one that counts now.
         boolean taken = recipe != null || recipeLoading || !recipeId.isEmpty();
         if (!saved.recipe.isEmpty() && now - saved.savedAt < SESSION_KEPT_MS && source != null && !taken) {
@@ -365,12 +377,14 @@ final class Cook implements Ui.Actions {
 
     private String snapshot(long at) {
         List<Timers.Timer> list = timers.list(clock.millis());
+        Map<String, KioskFollower.Link> kept = follower == null ? Collections.<String, KioskFollower.Link>emptyMap() : follower.links();
         boolean session = cooking && recipe != null;
         // A session waiting for its recipe, or set aside for another, has not ended.
         Snapshot waiting = resume != null ? resume : waitingAside;
-        if (list.isEmpty() && !session && waiting == null && stash == null) return "";
+        if (list.isEmpty() && kept.isEmpty() && !session && waiting == null && stash == null) return "";
         List<Snapshot.SavedTimer> saved = new ArrayList<>();
         for (Timers.Timer timer : list) saved.add(new Snapshot.SavedTimer(timer.label, timer.total, timer.state == Timers.State.PAUSED, timer.value, timer.recipe, timer.step));
+        for (Map.Entry<String, KioskFollower.Link> link : kept.entrySet()) saved.add(new Snapshot.SavedTimer("", 0, false, 0, link.getValue().recipe, link.getValue().step, link.getKey()));
         if (waiting != null) return new Snapshot(deviceName, at, waiting.recipe, waiting.name, waiting.servings, waiting.page, waiting.started, saved).encode();
         if (stash != null) return new Snapshot(deviceName, at, stash.id, stash.recipe.name, stash.servings, stash.pageIndex, stash.started, saved).encode();
         return new Snapshot(deviceName, at, session ? recipeId : "", session ? recipeName : "", servings, pageIndex, sessionStart, saved).encode();
@@ -385,6 +399,7 @@ final class Cook implements Ui.Actions {
         ui.look(settings.look == Settings.Look.WARM);
         if (previous != null && !settings.kioskNode.equals(previous.kioskNode)) assistantNode = "";
         updateSound();
+        followKiosk();
         boolean changedServer = !settings.sameServer(previous);
         if (changedServer) {
             RecipeSource old = source;
@@ -439,6 +454,7 @@ final class Cook implements Ui.Actions {
         ui.cancel(deviceTask);
         ui.cancel(resumeTask);
         ui.cancel(speechTask);
+        ui.cancel(askedTask);
         awake.stop();
         if (source != null) source.cancel();
         if (probe != null) probe.cancel();
@@ -449,6 +465,7 @@ final class Cook implements Ui.Actions {
         shown = false;
         dockShown = false;
         timers.clear();
+        follower = null;
     }
 
     synchronized void execute(String command) {
@@ -491,8 +508,13 @@ final class Cook implements Ui.Actions {
             if (active && shown && page == Model.Page.HOME && settings.closeOnScreensaver) close();
         } else if ("ks.screensaver.countdown".equals(event)) {
             awake.countdown(payload.get("due"));
+        } else if ("ks.timers.state".equals(event)) {
+            if (follower != null) {
+                follower.event(payload);
+                kioskMoved();
+            }
         } else if ("ks.stopword.detected".equals(event)) {
-            if (timers.ringing()) silenceAlarm();
+            if (ringing()) silenceAlarm();
             quiet();
         } else if ("settings.button".equals(event)) {
             if ("testConnection".equals(payload.get("id"))) testConnection(String.valueOf(payload.get("run")));
@@ -557,7 +579,7 @@ final class Cook implements Ui.Actions {
 
     /** The dock shows while the main view is closed and something is going on. */
     private void updateDock() {
-        boolean want = !shown && (timers.any() || cooking || resume != null);
+        boolean want = !shown && (timers.any() || (follower != null && !follower.timers().isEmpty()) || cooking || resume != null);
         ui.renderDock(cooking && recipe != null ? recipe.name + cookingProgress() : resume != null ? recipeName : "", strings);
         if (want && !dockShown) showDock(OverlaySpec.SLIDE);
         else if (!want && dockShown) hideDockNow();
@@ -1203,7 +1225,7 @@ final class Cook implements Ui.Actions {
     /** A command given without touching the screen. A ringing timer takes it first, instead of what it asks for. */
     private boolean handsFree(String command) {
         if (!firstTime(command)) return false;
-        if (!timers.ringing()) return true;
+        if (!ringing()) return true;
         silenceAlarm();
         return false;
     }
@@ -1432,12 +1454,31 @@ final class Cook implements Ui.Actions {
     @Override public synchronized void startTimer(String label, int seconds) {
         if (host == null) return;
         String name = recipeId.isEmpty() ? "" : recipe != null ? recipe.name : recipeName;
-        int id = timers.start(timerName(label), seconds, recipeId, name, page == Model.Page.STEP ? pageIndex : -1, clock.millis());
-        if (id == 0) {
-            banner = strings.tooManyTimers;
-            bannerOwner = Trouble.TIMERS;
+        KioskFollower.Start start = new KioskFollower.Start(timerName(label), seconds, recipeId, name, page == Model.Page.STEP ? pageIndex : -1, clock.millis());
+        // The kiosk rings its own timers. Where it cannot start one, or not this long, the plugin keeps the timer.
+        if (follower != null && follower.canTake(seconds)) {
+            if (timers.list(start.at).size() + follower.started() >= Timers.MAX) {
+                tooManyTimers();
+            } else {
+                follower.start(start);
+                postAsked();
+            }
+        } else {
+            startOwn(start);
         }
         timersChanged();
+    }
+
+    /** The id of the own timer, or 0 when there are too many. */
+    private int startOwn(KioskFollower.Start start) {
+        int id = timers.start(start.label, start.seconds, start.recipe, start.recipeName, start.step, start.at);
+        if (id == 0) tooManyTimers();
+        return id;
+    }
+
+    private void tooManyTimers() {
+        banner = strings.tooManyTimers;
+        bannerOwner = Trouble.TIMERS;
     }
 
     @Override public synchronized boolean stepTimer(String label, int seconds) {
@@ -1445,6 +1486,13 @@ final class Cook implements Ui.Actions {
         int step = page == Model.Page.STEP ? pageIndex : -1;
         for (Timers.Timer timer : timers.list(clock.millis())) {
             if (timer.total == seconds && timer.step == step && timer.recipe.equals(recipeId)) return false;
+        }
+        if (follower != null) {
+            if (follower.asked(recipeId, step, seconds)) return false;
+            for (KioskFollower.Remote remote : follower.timers()) {
+                KioskFollower.Link link = follower.link(remote.id);
+                if (link != null && link.seconds == seconds && link.step == step && link.recipe.equals(recipeId)) return false;
+            }
         }
         startTimer(label, seconds);
         return true;
@@ -1470,8 +1518,9 @@ final class Cook implements Ui.Actions {
      * remove the only trace of what ended. A second one, or a touch, takes it away.
      */
     private void silenceAlarm() {
-        if (!timers.ringing()) return;
-        if (alarmMuted) {
+        if (!ringing()) return;
+        // The kiosk sounds its own ring, which this cannot quieten. All that is left to do with it is to stop it.
+        if (alarmMuted || !timers.ringing()) {
             stopAlarm();
             return;
         }
@@ -1483,47 +1532,168 @@ final class Cook implements Ui.Actions {
     private void addMinute() {
         followClock();
         long now = clock.millis();
-        boolean ringing = timers.ringing();
-        for (Timers.Timer timer : timers.list(now)) {
+        boolean ringing = ringing();
+        for (Timers.Timer timer : all(now, null)) {
+            // A kiosk timer nobody can change is passed over, so the next one gets the minute.
+            if (!timer.canEdit) continue;
             if (ringing && timer.state == Timers.State.RINGING) {
-                timers.add(timer.id, 60, now);
+                addTo(timer.id, 60, now);
             } else if (!ringing && timer.state == Timers.State.RUNNING) {
-                timers.add(timer.id, 60, now);
+                addTo(timer.id, 60, now);
                 break;
             }
         }
         timersChanged();
     }
 
+    // The kiosk's timers change only with its next event, so none of these touch what is shown.
+
     @Override public synchronized void pauseTimer(int id) {
         if (host == null) return;
+        if (id < 0) {
+            if (follower != null && kioskIds.containsKey(id)) follower.pause(kioskIds.get(id));
+            return;
+        }
         followClock();
         if (timers.pause(id, clock.millis())) timersChanged();
     }
 
     @Override public synchronized void resumeTimer(int id) {
-        if (host != null && timers.resume(id, clock.millis())) timersChanged();
+        if (host == null) return;
+        if (id < 0) {
+            if (follower != null && kioskIds.containsKey(id)) follower.resume(kioskIds.get(id));
+            return;
+        }
+        if (timers.resume(id, clock.millis())) timersChanged();
     }
 
     @Override public synchronized void addToTimer(int id, int seconds) {
         if (host == null) return;
         followClock();
-        if (timers.add(id, seconds, clock.millis())) timersChanged();
+        if (addTo(id, seconds, clock.millis())) timersChanged();
+    }
+
+    /** True when a timer of the plugin's own changed. */
+    private boolean addTo(int id, int seconds, long now) {
+        if (id >= 0) return timers.add(id, seconds, now);
+        if (follower != null && kioskIds.containsKey(id)) follower.add(kioskIds.get(id), seconds);
+        return false;
     }
 
     @Override public synchronized void cancelTimer(int id) {
-        if (host != null && timers.cancel(id)) timersChanged();
+        if (host == null) return;
+        if (id < 0) {
+            if (follower != null && kioskIds.containsKey(id)) follower.cancel(kioskIds.get(id));
+            return;
+        }
+        if (timers.cancel(id)) timersChanged();
     }
 
     @Override public synchronized void stopAlarm() {
         if (host == null) return;
         timers.dismissRinging();
+        if (follower != null) follower.dismissRinging();
         timersChanged();
     }
 
     @Override public synchronized List<Timers.Timer> timers() {
         if (host != null) followClock();
-        return timers.list(clock.millis(), recipeId);
+        return all(clock.millis(), recipeId);
+    }
+
+    /** The plugin's own timers and the kiosk's, the ones that ring first. */
+    private List<Timers.Timer> all(long now, String current) {
+        List<Timers.Timer> list = timers.list(now, current);
+        if (follower == null) return list;
+        for (KioskFollower.Remote remote : follower.timers()) list.add(kioskTimer(remote, now, current));
+        Collections.sort(list, Timers.URGENT_FIRST);
+        return list;
+    }
+
+    private Timers.Timer kioskTimer(KioskFollower.Remote remote, long now, String current) {
+        Integer known = viewIds.get(remote.id);
+        if (known == null) {
+            // Counting up from the bottom, so that the sheet, which lists by id, keeps them in the order they came.
+            known = Integer.MIN_VALUE + viewIds.size();
+            viewIds.put(remote.id, known);
+            kioskIds.put(known, remote.id);
+        }
+        KioskFollower.Link link = follower.link(remote.id);
+        // A timer another kiosk shares says whose it is where an own one says its recipe.
+        String from = !remote.origin.isEmpty() ? remote.origin : link != null && current != null && !link.recipe.equals(current) ? link.recipeName : "";
+        boolean paused = remote.state == Timers.State.PAUSED;
+        long value = paused ? remote.remaining * 1000L : remote.state == Timers.State.RUNNING ? remote.endsAt : 0;
+        return new Timers.Timer(known, remote.name.isEmpty() ? strings.timer : remote.name, remote.duration, remote.state, remote.left(now),
+            link == null ? "" : link.recipe, link == null ? -1 : link.step, value, from, remote.canEdit);
+    }
+
+    /** Whether any timer rings, the kiosk's too. */
+    private boolean ringing() {
+        return timers.ringing() || (follower != null && follower.ringing());
+    }
+
+    /** Use the kiosk's timers, or stop, as the setting says. Timers that run stay where they are. */
+    private void followKiosk() {
+        if (settings.kioskTimers && follower == null) {
+            follower = new KioskFollower(new HostKioskTimers(host), clock, this::kioskMoved);
+            // An older kiosk refuses, and then the plugin's own timers do everything.
+            follower.follow();
+        } else if (!settings.kioskTimers && follower != null) {
+            List<KioskFollower.Start> failed = follower.unfollow();
+            follower = null;
+            ui.cancel(askedTask);
+            for (KioskFollower.Start start : failed) startOwn(start);
+            timersChanged();
+        }
+    }
+
+    /** The kiosk's timers changed, or an answer came for a start. */
+    private synchronized void kioskMoved() {
+        if (host == null || follower == null) return;
+        try {
+            if (follower.takeRang() > 0) rang();
+            dropExtra();
+            postAsked();
+            timersChanged();
+        } catch (RuntimeException sessionEnded) {
+            // KS revokes the host just before stop, and an exception here would end the app.
+        }
+    }
+
+    /**
+     * The kiosk's timer for a tap came after the plugin had started its own, so the own one would ring twice. It goes, but
+     * only while it is just as it was started: one that rings, is paused or has had its time changed is someone's now, and stays.
+     */
+    private void dropExtra() {
+        for (KioskFollower.Fallen back : follower.takeLate()) {
+            for (Timers.Timer own : timers.list(clock.millis())) {
+                if (own.id == back.ownId && own.state == Timers.State.RUNNING && own.value == back.start.at + back.start.seconds * 1000L) timers.cancel(own.id);
+            }
+        }
+    }
+
+    /** Wake up when the next start that waits for the kiosk gives up. */
+    private void postAsked() {
+        ui.cancel(askedTask);
+        long next = follower.nextDue();
+        if (next >= 0) ui.post(askedTask, Math.max(1, next - clock.millis()));
+    }
+
+    /** Runs on the main thread when a start that waited for the kiosk's timer has waited long enough. */
+    private void askedDue() {
+        synchronized (this) {
+            if (host == null || follower == null) return;
+            try {
+                for (KioskFollower.Start start : follower.due()) {
+                    int id = startOwn(start);
+                    if (id > 0) follower.fellBack(start, id);
+                }
+                postAsked();
+                timersChanged();
+            } catch (RuntimeException sessionEnded) {
+                // KS revokes the host just before stop, and an exception here would end the app.
+            }
+        }
     }
 
     /** Setting the tablet's clock moves no timer, and shows that one from before a restart ended long ago. */
@@ -1542,7 +1712,7 @@ final class Cook implements Ui.Actions {
     /** A timer started, moved, stopped or rang. */
     private void timersChanged() {
         postDue();
-        if (bannerOwner == Trouble.TIMERS && timers.list(clock.millis()).size() < Timers.MAX) clearBanner();
+        if (bannerOwner == Trouble.TIMERS && timers.list(clock.millis()).size() + (follower == null ? 0 : follower.started()) < Timers.MAX) clearBanner();
         updateSound();
         updateAwake();
         updateDock();
@@ -1582,17 +1752,22 @@ final class Cook implements Ui.Actions {
                 }
                 alarmMuted = false;
                 restartSound = true;
-                // A new reason to look, so the wait before the screen may sleep starts over.
-                lastTouch = clock.millis();
-                idleExpired = false;
-                // The screen must show it. Holding also wakes a sleeping screen.
-                guardCommand("stopScreensaver");
-                fire("timerDone");
+                rang();
                 timersChanged();
             } catch (RuntimeException sessionEnded) {
                 // KS revokes the host just before stop, and an exception here would end the app.
             }
         }
+    }
+
+    /** A timer has started to ring. */
+    private void rang() {
+        // A new reason to look, so the wait before the screen may sleep starts over.
+        lastTouch = clock.millis();
+        idleExpired = false;
+        // The screen must show it. Holding also wakes a sleeping screen.
+        guardCommand("stopScreensaver");
+        fire("timerDone");
     }
 
     // The screen hold.
@@ -1614,7 +1789,7 @@ final class Cook implements Ui.Actions {
     private void updateAwake() {
         if (settings == null) return;
         boolean onRecipe = shown && page != Model.Page.HOME;
-        boolean want = !idleExpired && ((settings.keepAwake && (onRecipe || linkOpen)) || timers.ringing());
+        boolean want = !idleExpired && ((settings.keepAwake && (onRecipe || linkOpen)) || ringing());
         awake.hold(want);
         ui.keepScreenOn(want);
         if (want && !idlePosted) {
@@ -1796,7 +1971,7 @@ final class Cook implements Ui.Actions {
 
     @Override public synchronized void askEnd() {
         if (host == null) return;
-        if (recipe != null && (pageIndex > 0 || timers.any())) ask(String.format(strings.endAsk, recipe.name, pageIndex + 1), strings.endCooking, this::backToPlan);
+        if (recipe != null && (pageIndex > 0 || timers.any() || (follower != null && follower.started() > 0))) ask(String.format(strings.endAsk, recipe.name, pageIndex + 1), strings.endCooking, this::backToPlan);
         else if (resume != null) ask(String.format(strings.endAsk, recipeName, resume.page + 1), strings.endCooking, this::backToPlan);
         else backToPlan();
     }
@@ -1959,9 +2134,9 @@ final class Cook implements Ui.Actions {
         if (differs("view", shown ? OPEN : CLOSED)) host.publishSelect(VIEW, "Cook Mode view", new String[] {CLOSED, OPEN}, shown ? OPEN : CLOSED);
         // A recipe on its way to replace the one being cooked may not come, so that one still counts until it does.
         if (stash == null && waitingAside == null) publishSession();
-        boolean ringing = timers.ringing();
+        boolean ringing = ringing();
         if (differs("timer_ringing", String.valueOf(ringing))) host.publishBinarySensor("timer_ringing", "Timer ringing", "sound", ringing);
-        List<Timers.Timer> list = timers.list(clock.millis());
+        List<Timers.Timer> list = all(clock.millis(), null);
         if (differs("timers", String.valueOf(list.size()))) {
             Map<String, Object> count = new LinkedHashMap<>();
             count.put("stateClass", "measurement");

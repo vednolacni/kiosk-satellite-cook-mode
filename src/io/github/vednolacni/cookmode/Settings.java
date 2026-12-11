@@ -49,6 +49,8 @@ final class Settings {
     final boolean mediaStream;
     final int ringMinutes;
     final boolean closeOnScreensaver;
+    /** Start and follow timers through the kiosk's own, which needs Kiosk Satellite 2026.12.11. */
+    final boolean kioskTimers;
     final boolean splitSteps;
     final boolean swipeSteps;
     final boolean dockOnTop;
@@ -107,6 +109,7 @@ final class Settings {
         }
         mediaStream = "Media".equals(values.get("alarmStream"));
         ringMinutes = clamp(number(values.get("ringMinutes"), 3), 1, 10);
+        kioskTimers = Boolean.TRUE.equals(values.get("kioskTimers"));
         closeOnScreensaver = !Boolean.FALSE.equals(values.get("closeOnScreensaver"));
         splitSteps = !Boolean.FALSE.equals(values.get("splitSteps"));
         swipeSteps = !Boolean.FALSE.equals(values.get("swipeSteps"));
