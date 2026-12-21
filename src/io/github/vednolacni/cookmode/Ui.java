@@ -4,7 +4,9 @@ package io.github.vednolacni.cookmode;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import me.jxl.kiosk.plugins.KsViewHeader;
 import me.jxl.kiosk.plugins.OverlayFactory;
+import me.jxl.kiosk.plugins.PluginViewFactory;
 
 /** The Android side of the plugin: its views, sounds and the main thread. Tests stand in their own. */
 interface Ui extends Awake.Scheduler {
@@ -60,6 +62,14 @@ interface Ui extends Awake.Scheduler {
         void problem(String message);
         /** Headers a picture at this address needs, or null when it is not to be asked for now. Asked on a picture thread just before each request. Never blocks. */
         Map<String, String> imageHeaders(String url);
+        /** The kiosk view came on screen, with what follows its ks://view link, which is whatever someone typed. */
+        void viewShown(List<String> args);
+        /** The kiosk view left the screen, or went away. Also when it was not known to be on screen. */
+        void viewHidden();
+        /** Back in the kiosk view's header. False lets KS close the view. */
+        boolean viewBack();
+        /** A tab of the kiosk view's header. */
+        void viewTab(String tab);
     }
 
     /** A clock nobody can set, in milliseconds, or below zero when there is none. */
@@ -72,6 +82,15 @@ interface Ui extends Awake.Scheduler {
 
     /** The long-lived main view. KS builds it later on the main thread, with the latest model. */
     OverlayFactory main(Actions actions);
+
+    /** The same pages in a full-screen view of the kiosk, for Compass, Quick Controls and ks://view links. */
+    PluginViewFactory view(Actions actions);
+
+    /** What the kiosk view's header shows. Safe on any thread. */
+    default void viewHeader(KsViewHeader header) {}
+
+    /** Close the kiosk view. KS takes it back to Compass's center, or away when it opened over something else. Safe on any thread. */
+    default void closeView() {}
 
     /** The small pill of timers and cooking state shown while the main view is closed. */
     OverlayFactory dock(Actions actions);

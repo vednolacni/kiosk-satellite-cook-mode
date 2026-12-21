@@ -62,7 +62,7 @@ final class RecipeScreen implements Screen {
         header.addView(openInApp, parts.wrap());
         read = parts.iconButton("mdi:volume-high", strings.read, "onSurface", 48, actions::read);
         header.addView(read, gapped(48));
-        header.addView(parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close), gapped(48));
+        if (!parts.inView()) header.addView(parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close), gapped(48));
         page.addView(header, parts.wide());
 
         // Rounded like KS's cards, as it stands alone at the top of the page.

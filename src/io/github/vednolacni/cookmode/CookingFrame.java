@@ -81,7 +81,8 @@ final class CookingFrame {
         header.addView(titles, titlesAt);
         // The first page is named for what it shows: the meal plan, or only the recipes where the plan is turned off.
         header.addView(parts.iconButton("mdi:home-outline", withPlan ? strings.plan : strings.recipes, "onSurface", 48, actions::home));
-        header.addView(parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close), gapped(48));
+        // In the kiosk view its header has the close button.
+        if (!parts.inView()) header.addView(parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close), gapped(48));
         page.addView(header, parts.wide());
 
         middle = parts.row();

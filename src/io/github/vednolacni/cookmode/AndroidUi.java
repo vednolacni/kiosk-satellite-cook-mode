@@ -12,10 +12,13 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import me.jxl.kiosk.plugins.KsTheme;
+import me.jxl.kiosk.plugins.KsViewContext;
+import me.jxl.kiosk.plugins.KsViewHeader;
 import me.jxl.kiosk.plugins.OverlayFactory;
+import me.jxl.kiosk.plugins.PluginViewFactory;
 
 /**
- * The plugin's Android side: its overlays, sound, voice and the main thread. The controller calls in from any thread,
+ * The plugin's Android side: its overlays, the kiosk view, sound, voice and the main thread. The controller calls in from any thread,
  * and everything here happens in a posted task on the main thread. Exceptions in posted tasks would end the app, so
  * each one is guarded.
  */
@@ -45,11 +48,17 @@ class AndroidUi implements Ui {
     private volatile boolean mediaStream;
     private volatile int ringMinutes = 3;
     private volatile boolean warm;
+    private volatile KsViewHeader header;
 
     // Main thread only.
     private Context context;
     private Actions actions;
     private CookView view;
+    /** The same pages in the kiosk view, with a model of their own to show but the same one. */
+    private CookView inView;
+    private KsViewContext viewContext;
+    /** The header that viewContext last had. */
+    private KsViewHeader headerSet;
     private DockView dock;
     private TabletVoice voice;
     private Locale voiceLocale;
@@ -63,13 +72,8 @@ class AndroidUi implements Ui {
             @Override public View create(Context from, KsTheme theme) {
                 context = from.getApplicationContext();
                 AndroidUi.this.actions = actions;
-                try {
-                    File cache = from.getCacheDir();
-                    if (cache != null) images.keepIn(new File(cache, "cook-mode-pictures"));
-                } catch (RuntimeException noCache) {
-                    // Pictures come from the server each time the plugin starts.
-                }
-                view = new CookView(from, theme, actions, images);
+                pictures(from);
+                view = new CookView(from, theme, actions, images, null);
                 apply();
                 return view;
             }
@@ -81,10 +85,92 @@ class AndroidUi implements Ui {
             @Override public void onDestroy(View shown) {
                 ((CookView) shown).leave();
                 if (view == shown) view = null;
-                // Nothing shows a picture while the panel is closed, and on a small tablet the memory is wanted. The tablet keeps them.
-                if (view == null) Parts.guard(images::release);
+                released();
             }
         };
+    }
+
+    private void pictures(Context from) {
+        try {
+            File cache = from.getCacheDir();
+            if (cache != null) images.keepIn(new File(cache, "cook-mode-pictures"));
+        } catch (RuntimeException noCache) {
+            // Pictures come from the server each time the plugin starts.
+        }
+    }
+
+    /** Nothing shows a picture while the panel is in neither place, and on a small tablet the memory is wanted. The tablet keeps them. */
+    private void released() {
+        if (view == null && inView == null) Parts.guard(images::release);
+    }
+
+    /**
+     * KS calls these on the main thread, and an exception there would end the app, so each one is guarded. Showing and
+     * hiding go to the controller, which keeps the one state both places show.
+     */
+    @Override public PluginViewFactory view(Actions actions) {
+        return new PluginViewFactory() {
+            @Override public View create(Context from, KsTheme theme, KsViewContext kiosk) {
+                context = from.getApplicationContext();
+                AndroidUi.this.actions = actions;
+                pictures(from);
+                inView = new CookView(from, theme, actions, images, kiosk);
+                viewContext = kiosk;
+                headerSet = null;
+                apply();
+                return inView;
+            }
+
+            @Override public void onThemeChanged(View shown, KsTheme theme) {
+                Parts.guard(() -> ((CookView) shown).theme(theme));
+            }
+
+            @Override public void onShow(View shown, List<String> args) {
+                Parts.guard(() -> actions.viewShown(args));
+            }
+
+            @Override public void onHide(View shown) {
+                Parts.guard(actions::viewHidden);
+            }
+
+            @Override public boolean onBack(View shown) {
+                boolean[] handled = {false};
+                Parts.guard(() -> handled[0] = actions.viewBack());
+                return handled[0];
+            }
+
+            @Override public void onTabSelected(View shown, String tabId) {
+                Parts.guard(() -> actions.viewTab(tabId));
+            }
+
+            @Override public void onAction(View shown, String actionId) {
+                if (Cook.ACTION_TIMERS.equals(actionId)) Parts.guard(((CookView) shown)::openTimers);
+            }
+
+            @Override public void onDestroy(View shown) {
+                Parts.guard(() -> {
+                    ((CookView) shown).leave();
+                    if (inView == shown) {
+                        inView = null;
+                        viewContext = null;
+                    }
+                    released();
+                    // Gone without a word of hiding counts as hidden.
+                    actions.viewHidden();
+                });
+            }
+        };
+    }
+
+    @Override public void viewHeader(KsViewHeader next) {
+        header = next;
+        queue();
+    }
+
+    @Override public void closeView() {
+        main.post(() -> Parts.guard(() -> {
+            if (viewContext != null) viewContext.close();
+        }));
     }
 
     @Override public OverlayFactory dock(Actions actions) {
@@ -135,10 +221,16 @@ class AndroidUi implements Ui {
     private void apply() {
         if (closed) return;
         Model current = model;
-        if (view != null) {
-            view.setKeepScreenOn(keepOn);
-            view.look(warm);
-            if (current != null) view.show(current);
+        for (CookView each : new CookView[] {view, inView}) {
+            if (each == null) continue;
+            each.setKeepScreenOn(keepOn);
+            each.look(warm);
+            if (current != null) each.show(current);
+        }
+        KsViewHeader next = header;
+        if (viewContext != null && next != null && next != headerSet) {
+            headerSet = next;
+            viewContext.setHeader(next);
         }
         if (dock != null) dock.setKeepScreenOn(keepOn);
         showTimers();
@@ -151,9 +243,10 @@ class AndroidUi implements Ui {
 
     /** The numbers in the views, again each second for as long as a timer exists and a view is up to show it. */
     private void showTimers() {
-        if (actions == null || (view == null && dock == null)) return;
+        if (actions == null || (view == null && inView == null && dock == null)) return;
         List<Timers.Timer> timers = actions.timers();
         if (view != null) view.timers(timers);
+        if (inView != null) inView.timers(timers);
         if (dock != null) dock.show(dockText, dockStrings, timers);
         if (!timers.isEmpty() && !ticking) {
             ticking = true;
@@ -250,6 +343,8 @@ class AndroidUi implements Ui {
             voice = null;
             images.close();
             view = null;
+            inView = null;
+            viewContext = null;
             dock = null;
         }));
     }

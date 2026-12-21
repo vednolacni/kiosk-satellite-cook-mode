@@ -9,7 +9,7 @@
 ### Cook from the kitchen tablet, one big step at a time.
 
 <p>
-<a href="https://github.com/jxlarrea/kiosk-satellite"><img src="https://img.shields.io/badge/Kiosk%20Satellite-2026.12.22%2B-41BDF5.svg" alt="Kiosk Satellite 2026.12.22 or newer"></a>
+<a href="https://github.com/jxlarrea/kiosk-satellite"><img src="https://img.shields.io/badge/Kiosk%20Satellite-2026.12.29%2B-41BDF5.svg" alt="Kiosk Satellite 2026.12.29 or newer"></a>
 <a href="https://github.com/vednolacni/kiosk-satellite-cook-mode/releases/latest"><img src="https://img.shields.io/github/v/release/vednolacni/kiosk-satellite-cook-mode?label=Release&color=e2702f" alt="The latest release"></a>
 <a href="https://kiosksatellite.com/plugins/cook-mode/"><img src="https://img.shields.io/badge/Community%20Plugins-listed-e2702f.svg" alt="Listed in Community Plugins"></a>
 <a href="https://github.com/vednolacni/kiosk-satellite-cook-mode/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/vednolacni/kiosk-satellite-cook-mode/ci.yml?branch=main&label=Build" alt="The state of the build"></a>
@@ -102,7 +102,7 @@ All of it in more words:
 
 ## Get started
 
-You need Kiosk Satellite **2026.12.22** or newer, and a Tandoor, Mealie (v2.3 or newer) or Norish server the tablet can reach.
+You need Kiosk Satellite **2026.12.29** or newer, and a Tandoor, Mealie (v2.3 or newer) or Norish server the tablet can reach.
 
 1. **Install it** from [Community Plugins](https://kiosksatellite.com/plugins/cook-mode/), or [open it in your kiosk's remote admin](https://kiosksatellite.com/redirect/plugin/?repository=vednolacni/kiosk-satellite-cook-mode). Nothing installs until you choose **Trust and install**.
 2. **Turn it on** in the Plugin Manager and open its page, on the kiosk or in the remote admin.
@@ -308,7 +308,7 @@ The **Install in Kiosk Satellite** button does the same in your kiosk's remote a
 
 **Updates:** Kiosk Satellite looks for a new release every 12 hours and then shows **New version** on Cook Mode's row in the Plugin Manager. The check for updates button there looks at once. Nothing installs until you have read what is new and chosen **Trust and update**, and your settings stay. A Cook Mode installed from a ZIP is not checked for updates, until you install it from GitHub as above. A ZIP cannot replace one installed from GitHub: uninstall that first, which also removes its settings.
 
-**An older Kiosk Satellite:** 2026.12.22 is needed since the cards for native dashboards came. From 2026.10.40 on, Kiosk Satellite shows the requirement before it installs or updates, and keeps running the version of Cook Mode it has. Older releases do not check it, so update Kiosk Satellite first.
+**An older Kiosk Satellite:** 2026.12.29 is needed since the view for Compass came, and 2026.12.22 since the cards for native dashboards. From 2026.10.40 on, Kiosk Satellite shows the requirement before it installs or updates, and keeps running the version of Cook Mode it has. Older releases do not check it, so update Kiosk Satellite first.
 
 </details>
 

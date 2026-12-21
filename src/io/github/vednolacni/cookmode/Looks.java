@@ -21,6 +21,18 @@ final class Looks {
     }
 
     /**
+     * The same in the kiosk view. With KS's own colors the pages stand on the ground of KS's views, as Calendar and To-do
+     * do, which in the dark theme is darker than surface. Warm kitchen keeps its own.
+     */
+    static KsTheme inView(KsTheme kiosk, boolean warm) {
+        if (kiosk == null || warm) return of(kiosk, warm);
+        Map<String, Integer> colors = new HashMap<>(kiosk.colors());
+        colors.put("surface", kiosk.groundColor());
+        float density = kiosk.px(10000) / 10000f;
+        return new KsTheme(kiosk.isDark(), density, colors, kiosk::typeface, kiosk::iconPath);
+    }
+
+    /**
      * Every Material 3 role KS sends, and success, so the panel finds each one it asks for. Text roles reach 4.5:1 on the
      * grounds they sit on and outline 3:1; white on primary is 4.77:1 in dark and 6.81:1 in light. Primary as small text on
      * the dark ground is 3.91:1, like KS's own teal, so small text is not set in it.

@@ -46,7 +46,7 @@ final class FinishScreen implements Screen {
         LinearLayout header = parts.row();
         header.addView(parts.iconButton("mdi:arrow-left", strings.back, "onSurface", 48, actions::previous));
         header.addView(new View(parts.context()), new LinearLayout.LayoutParams(0, 1, 1));
-        header.addView(parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close));
+        if (!parts.inView()) header.addView(parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close));
         page.addView(header, parts.wide());
 
         LinearLayout center = parts.column();

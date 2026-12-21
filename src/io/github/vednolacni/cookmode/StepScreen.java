@@ -163,7 +163,8 @@ final class StepScreen implements Screen {
     @Override public void show(Model model) {
         String step = model.strings.stepWord + " " + model.pageNumber;
         frame.show(model, model.stepTitle.isEmpty() ? step : step + " · " + model.stepTitle);
-        swipes.on(model.swipes);
+        // In the kiosk view a swipe moves Compass, and Next and the commands turn the step.
+        swipes.on(model.swipes && !parts.inView());
 
         // A step change, steps split otherwise or new servings mean new words. Anything else, such as ticking an ingredient,
         // leaves the page be.

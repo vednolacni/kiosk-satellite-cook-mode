@@ -103,10 +103,12 @@ final class HomeScreen implements Screen {
         date = parts.text("", 22, 700, "onSurface", 1);
         top.addView(date, parts.fill(1));
         top.addView(parts.iconButton("mdi:refresh", strings.retry, "onSurfaceVariant", 48, actions::refresh));
-        View close = parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close);
-        LinearLayout.LayoutParams closeAt = new LinearLayout.LayoutParams(parts.px(48), parts.px(48));
-        closeAt.setMarginStart(parts.px(8));
-        top.addView(close, closeAt);
+        if (!parts.inView()) {
+            View close = parts.iconButton("mdi:close", strings.close, "onSurface", 48, actions::close);
+            LinearLayout.LayoutParams closeAt = new LinearLayout.LayoutParams(parts.px(48), parts.px(48));
+            closeAt.setMarginStart(parts.px(8));
+            top.addView(close, closeAt);
+        }
         page.addView(top, parts.wide());
         header = top;
 

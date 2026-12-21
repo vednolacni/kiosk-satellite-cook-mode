@@ -66,6 +66,7 @@ public final class ManifestTest {
             earlier.add(key);
         }
         dashboard(manifest);
+        views(manifest, cook, read(SOURCE + "AndroidUi.java"));
         readme(Json.text(manifest.get("minAppVersion")));
         System.out.println("ManifestTest passed");
     }
@@ -91,6 +92,45 @@ public final class ManifestTest {
         Matcher heading = Pattern.compile("(?m)^#{1,6} (.+)$").matcher(readme);
         while (heading.find()) parts.add(heading.group(1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 -]", "").replace(' ', '-'));
         for (String part : found(readme, "kiosk-satellite-cook-mode#([^\")]+)[\")]")) assert parts.contains(part) : "The README has no " + part;
+    }
+
+    static final Pattern VIEW_ID = Pattern.compile("[a-z][a-z0-9_-]{0,39}");
+
+    /**
+     * The kiosk view, by the rules KS reads a manifest with, which it would otherwise only apply when the plugin is
+     * installed: the keys of a view and of its actions, their lengths and names. The view the manifest declares is the
+     * one the plugin registers, and the header's actions and tabs are ones the plugin handles.
+     */
+    static void views(Map<String, Object> manifest, String cook, String androidUi) {
+        List<Object> views = Json.list(manifest.get("views"));
+        assert Json.list(manifest.get("capabilities")).contains("view") == !views.isEmpty();
+        // KS refuses a manifest with views before 2026.12.29, and Community Plugins one that names an older release.
+        assert !older(Json.text(manifest.get("minAppVersion")), "2026.12.29") : manifest.get("minAppVersion");
+        assert views.size() == 1;
+        Map<String, Object> view = Json.object(views.get(0));
+        assert Arrays.asList("key", "title", "icon", "layout", "template", "quickControls", "tabs", "actions").containsAll(view.keySet()) : view.keySet();
+        String key = Json.text(view.get("key"));
+        assert VIEW_ID.matcher(key).matches() && key.equals(Cook.VIEW_KEY) : key;
+        assert found(cook, "registerView\\((\\w+),").equals(Collections.singleton("VIEW_KEY"));
+        String title = Json.text(view.get("title"));
+        assert !title.isEmpty() && title.length() <= 40 && title.equals(manifest.get("name")) : title;
+        assert ICON.matcher(Json.text(view.get("icon"))).matches();
+        assert "standard".equals(view.get("layout")) && Boolean.TRUE.equals(view.get("quickControls"));
+        // A Java view has no template, and its tabs come from the plugin, in the panel's language.
+        assert !view.containsKey("template") && !view.containsKey("tabs");
+        List<Object> actions = Json.list(view.get("actions"));
+        assert actions.size() == 1;
+        Map<String, Object> action = Json.object(actions.get(0));
+        assert Arrays.asList("id", "label", "icon", "primary").containsAll(action.keySet()) : action.keySet();
+        String id = Json.text(action.get("id"));
+        assert VIEW_ID.matcher(id).matches() && id.equals(Cook.ACTION_TIMERS) && androidUi.contains("Cook.ACTION_TIMERS.equals(actionId)") : id;
+        assert Json.text(action.get("label")).length() <= 32 && ICON.matcher(Json.text(action.get("icon"))).matches();
+        // Not primary, which would make it a floating button over the steps on a narrow screen.
+        assert !Boolean.TRUE.equals(action.get("primary"));
+        for (String tab : Arrays.asList(Cook.TAB_TODAY, Cook.TAB_COOKING)) assert VIEW_ID.matcher(tab).matches() : tab;
+        for (Strings strings : Arrays.asList(Strings.ENGLISH, Strings.SLOVENIAN, Strings.FRENCH)) {
+            for (String label : Arrays.asList(strings.today, strings.recipes, strings.cooking, strings.timers)) assert !label.isEmpty() && label.length() <= 32 : label;
+        }
     }
 
     // The cards and the dashboard to start from. Nothing here can draw a template, so everything a tablet would only

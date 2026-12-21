@@ -40,6 +40,8 @@ final class Parts {
     private final Context base;
     private Context context;
     private KsTheme theme;
+    /** The pages are in the kiosk view, whose header has the close button and whose swipes belong to Compass. */
+    private boolean inView;
 
     Parts(Context context, KsTheme theme) {
         base = context;
@@ -54,6 +56,14 @@ final class Parts {
 
     KsTheme theme() {
         return theme;
+    }
+
+    void inView(boolean inView) {
+        this.inView = inView;
+    }
+
+    boolean inView() {
+        return inView;
     }
 
     Context context() {

@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import me.jxl.kiosk.plugins.KsViewHeader;
 import me.jxl.kiosk.plugins.OverlaySpec;
 import me.jxl.kiosk.plugins.PluginHost;
 
@@ -37,6 +38,11 @@ final class Cook implements Ui.Actions {
     static final String MAIN = "main";
     static final String DOCK = "dock";
     static final String VIEW = "view";
+    /** The kiosk view's key in the manifest: ks://view/cook-mode/cook. */
+    static final String VIEW_KEY = "cook";
+    static final String TAB_TODAY = "today";
+    static final String TAB_COOKING = "cooking";
+    static final String ACTION_TIMERS = "timers";
     static final String CLOSED = "Closed";
     static final String OPEN = "Open";
     /** Keeps today's meals fresh, also for Home Assistant, and moves the plan past midnight. */
@@ -135,7 +141,14 @@ final class Cook implements Ui.Actions {
     private Settings settings;
     private Strings strings = Strings.ENGLISH;
     private RecipeSource source;
+    /** The panel's own window, the main overlay, is up. */
     private boolean shown;
+    /** KS took the kiosk view, which a release before 2026.12.29 cannot. */
+    private boolean viewAvailable;
+    /** The kiosk view is on screen, in Compass or over what was there. */
+    private boolean viewShown;
+    /** What the kiosk view's header last showed, so that only a change goes to KS. */
+    private String headerShown = "";
     private boolean dockShown;
     private Model.Page page = Model.Page.HOME;
     private long version;
@@ -279,6 +292,12 @@ final class Cook implements Ui.Actions {
         lastTouch = clock.millis();
         publishCatalog();
         configure(values);
+        try {
+            host.registerView(VIEW_KEY, ui.view(this));
+            viewAvailable = true;
+        } catch (RuntimeException older) {
+            // A Kiosk Satellite without plugin views. The panel is its window alone.
+        }
         host.subscribe("screensaver.state");
         host.subscribe("screensaver.countdown");
         // The word KS listens for to stop its own timers silences ours too.
@@ -346,7 +365,7 @@ final class Cook implements Ui.Actions {
             recipeId = saved.recipe;
             recipeName = saved.name;
             plannedServings = saved.servings;
-            if (!shown) page = Model.Page.RECIPE;
+            if (!onScreen()) page = Model.Page.RECIPE;
             loadRecipe();
         }
         missedTimers = missed;
@@ -461,7 +480,7 @@ final class Cook implements Ui.Actions {
             }
             if (source != null) {
                 loadPlan();
-                if (shown) loadRecipes(1);
+                if (onScreen()) loadRecipes(1);
             }
         } else if (previous != null && previous.planDays != settings.planDays) {
             loadPlan();
@@ -496,6 +515,7 @@ final class Cook implements Ui.Actions {
         settings = null;
         source = null;
         shown = false;
+        viewShown = false;
         dockShown = false;
         timers.clear();
     }
@@ -583,8 +603,17 @@ final class Cook implements Ui.Actions {
 
     // Opening and closing.
 
+    /** The panel is on screen, in its own window or in the kiosk view. */
+    private boolean onScreen() {
+        return shown || viewShown;
+    }
+
+    /**
+     * The window opens, unless the panel is on screen already. In the kiosk view a command then acts there, so the window
+     * does not come up under it, as it would under any of the kiosk's own views.
+     */
     private void open() {
-        if (shown) {
+        if (onScreen()) {
             // It may be up under a screensaver, where nobody can see it.
             awake.reveal();
         } else {
@@ -595,16 +624,21 @@ final class Cook implements Ui.Actions {
             // First, because KS can refuse it, and then the card stays and the next try can still open.
             host.showOverlay(MAIN, OverlaySpec.fullScreen().enter(OverlaySpec.FADE).exit(OverlaySpec.FADE).transitionDuration(150), ui.main(this));
             shown = true;
-            hideDockNow();
-            // A read already on its way is waited for, not started over.
-            if (!planLoading && (planReadAt < 0 || clock.millis() - planReadAt > PLAN_STALE_MS)) loadPlan();
-            if (recipesPage == 0 && !recipesLoading) loadRecipes(1);
-            retryResume();
-            // The panel shows what it is loading as soon as it opens.
-            changed();
+            cameUp();
         }
         updateAwake();
         publishState();
+    }
+
+    /** The panel came on screen, in either place. */
+    private void cameUp() {
+        hideDockNow();
+        // A read already on its way is waited for, not started over.
+        if (!planLoading && (planReadAt < 0 || clock.millis() - planReadAt > PLAN_STALE_MS)) loadPlan();
+        if (recipesPage == 0 && !recipesLoading) loadRecipes(1);
+        retryResume();
+        // The panel shows what it is loading as soon as it opens.
+        changed();
     }
 
     /**
@@ -613,8 +647,13 @@ final class Cook implements Ui.Actions {
      * the panel just opens.
      */
     private void openLink(List<String> arguments) {
+        open();
+        follow(arguments);
+    }
+
+    /** Where a link leads once the panel is up: the same for openCookMode's link and for the kiosk view's. */
+    private void follow(List<String> arguments) {
         if (arguments.size() == 1 && "cooking".equals(arguments.get(0))) {
-            open();
             // The card shows the step, so that is where its touch leads. The last page stays: there the cook is done with the steps.
             if (page != Model.Page.FINISH && ((cooking && recipe != null) || resume != null)) resumeCooking();
             return;
@@ -629,7 +668,6 @@ final class Cook implements Ui.Actions {
                 }
             }
         }
-        open();
         // A second tap on the same meal must not start its recipe loading again.
         if (chosen == null || !firstTime("meal " + chosen.id)) return;
         // A note has no recipe, and the search for one belongs to the first page. It does not pull the cook from a recipe.
@@ -690,13 +728,22 @@ final class Cook implements Ui.Actions {
 
     /** Under a screensaver the view cannot be seen, so toggling shows it rather than closing what nobody sees. */
     private void toggleView() {
-        if (shown && !awake.covered()) close();
+        if (onScreen() && !awake.covered()) close();
         else open();
     }
 
     /** The main view went away, by the close button or by back. The session stays until End cooking, or the meal is ready. */
     private void closed() {
         shown = false;
+        left();
+    }
+
+    /** The panel may have gone from the screen. The kiosk view can still show it, and then nothing has gone. */
+    private void left() {
+        if (onScreen()) {
+            publishState();
+            return;
+        }
         chooseOn = null;
         quiet();
         if (page == Model.Page.FINISH) {
@@ -717,7 +764,7 @@ final class Cook implements Ui.Actions {
 
     /** The dock shows while the main view is closed and something is going on. */
     private void updateDock() {
-        boolean want = !shown && (timers.any() || cooking || resume != null);
+        boolean want = !onScreen() && (timers.any() || cooking || resume != null);
         ui.renderDock(cooking && recipe != null ? recipe.name + cookingProgress() : resume != null ? recipeName : "", strings);
         if (want && !dockShown) showDock(OverlaySpec.SLIDE);
         else if (!want && dockShown) hideDockNow();
@@ -777,7 +824,7 @@ final class Cook implements Ui.Actions {
                 if (chooseOn != null) {
                     // Cook today's meal waited for this plan, or for the one in memory when none came, unless the cook has
                     // gone elsewhere meanwhile.
-                    boolean still = shown && page == chooseOn && recipeId.equals(chooseWith);
+                    boolean still = onScreen() && page == chooseOn && recipeId.equals(chooseWith);
                     chooseOn = null;
                     if (still) chooseToday();
                 }
@@ -964,7 +1011,55 @@ final class Cook implements Ui.Actions {
     @Override public synchronized void close() {
         if (host == null) return;
         if (shown) host.hideOverlay(MAIN);
+        // KS says when the view has gone, and in Compass's center it stays.
+        if (viewShown) ui.closeView();
         closed();
+    }
+
+    // The kiosk view.
+
+    /**
+     * The kiosk view came on screen: by a swipe in Compass, its Quick Controls tile, a gesture or its link. The window
+     * goes, since KS draws its own views over it, and one panel on screen is enough. ks://view/cook-mode/cook/cooking and
+     * .../meal/ID lead where openCookMode's links do.
+     */
+    @Override public synchronized void viewShown(List<String> args) {
+        if (host == null) return;
+        boolean was = onScreen();
+        viewShown = true;
+        lastTouch = clock.millis();
+        idleExpired = false;
+        if (shown) {
+            host.hideOverlay(MAIN);
+            shown = false;
+        }
+        if (!was) cameUp();
+        follow(args == null ? Collections.<String>emptyList() : args);
+        updateAwake();
+        publishState();
+    }
+
+    @Override public synchronized void viewHidden() {
+        if (host == null || !viewShown) return;
+        viewShown = false;
+        left();
+    }
+
+    /** Back in the header goes where the page's own back button goes. On the first page KS closes the view. */
+    @Override public synchronized boolean viewBack() {
+        if (host == null) return false;
+        switch (page) {
+            case RECIPE: home(); return true;
+            case STEP: backToRecipe(); return true;
+            case FINISH: previous(); return true;
+            default: return false;
+        }
+    }
+
+    @Override public synchronized void viewTab(String tab) {
+        if (host == null) return;
+        if (TAB_TODAY.equals(tab)) home();
+        else if (TAB_COOKING.equals(tab)) resumeCooking();
     }
 
     @Override public synchronized void home() {
@@ -1452,7 +1547,7 @@ final class Cook implements Ui.Actions {
 
     /** nextStep and previousStep. With the view closed or under a screensaver the first one only brings it back, so nothing moves unseen. */
     private void stepCommand(boolean forward) {
-        if (!shown || awake.covered()) {
+        if (!onScreen() || awake.covered()) {
             open();
             return;
         }
@@ -1869,13 +1964,13 @@ final class Cook implements Ui.Actions {
             updateAwake();
         }
         // A first page in use shows a plan read half-hourly, though an app such as Norish 0.25 is read less often while nobody looks.
-        if (shown && page == Model.Page.HOME && !planLoading && planAskedAt >= 0 && clock.millis() - planAskedAt > PLAN_REFRESH_MS) loadPlan();
+        if (onScreen() && page == Model.Page.HOME && !planLoading && planAskedAt >= 0 && clock.millis() - planAskedAt > PLAN_REFRESH_MS) loadPlan();
     }
 
     /** Held while a recipe is up, a timer rings or a KS page opened from here may be up, until the idle limit. */
     private void updateAwake() {
         if (settings == null) return;
-        boolean onRecipe = shown && page != Model.Page.HOME;
+        boolean onRecipe = onScreen() && page != Model.Page.HOME;
         boolean want = !idleExpired && ((settings.keepAwake && (onRecipe || linkOpen)) || timers.ringing());
         awake.hold(want);
         ui.keepScreenOn(want);
@@ -1948,7 +2043,7 @@ final class Cook implements Ui.Actions {
                 // A trouble on the plugin's page stays until it is over.
                 if (!statusError) report();
                 publishState();
-                if (shown) changed();
+                if (onScreen()) changed();
                 ui.post(midnightTask, untilMidnight());
             } catch (RuntimeException sessionEnded) {
                 // As in planTick.
@@ -2040,6 +2135,7 @@ final class Cook implements Ui.Actions {
         page = Model.Page.HOME;
         clearBanner();
         if (wasLink) guardCommand("hideOverlayPage");
+        // The window closes. The kiosk view stays where the cook put it, on its first page.
         if (shown) close();
         else updateDock();
         updateAwake();
@@ -2110,7 +2206,33 @@ final class Cook implements Ui.Actions {
     }
 
     private void render() {
-        if (settings != null) ui.render(model());
+        if (settings == null) return;
+        ui.render(model());
+        header();
+    }
+
+    /**
+     * The kiosk view's header: the recipe after the view's name, Back on every page but the first, and while a recipe is
+     * being cooked two tabs, for the first page and for its step. Timers opens the sheet. The words are the panel's, in
+     * its language, which the manifest's cannot be.
+     */
+    private void header() {
+        if (!viewAvailable) return;
+        boolean session = (cooking && recipe != null) || resume != null;
+        String trail = page == Model.Page.HOME ? "" : recipe != null ? recipe.name : recipeName;
+        String today = settings.showPlan ? strings.today : strings.recipes;
+        String active = page == Model.Page.HOME ? TAB_TODAY : TAB_COOKING;
+        String key = trail + '\n' + (page != Model.Page.HOME) + '\n' + (session ? today + '\n' + strings.cooking + '\n' + active : "") + '\n' + strings.timers;
+        if (key.equals(headerShown)) return;
+        headerShown = key;
+        KsViewHeader header = KsViewHeader.create().trail(trail).canGoBack(page != Model.Page.HOME);
+        if (session) {
+            header.addTab(TAB_TODAY, today, "mdi:calendar-today").addTab(TAB_COOKING, strings.cooking, "mdi:chef-hat").activeTab(active);
+        } else {
+            header.clearTabs();
+        }
+        header.addAction(ACTION_TIMERS, strings.timers, "mdi:timer-outline", false);
+        ui.viewHeader(header);
     }
 
     private String currentText() {
@@ -2259,7 +2381,8 @@ final class Cook implements Ui.Actions {
     /** Entities change only when their value does. Timers tick in the view, never here. */
     private void publishState() {
         if (host == null) return;
-        if (differs("view", shown ? OPEN : CLOSED)) host.publishSelect(VIEW, "Cook Mode view", new String[] {CLOSED, OPEN}, shown ? OPEN : CLOSED);
+        String view = onScreen() ? OPEN : CLOSED;
+        if (differs("view", view)) host.publishSelect(VIEW, "Cook Mode view", new String[] {CLOSED, OPEN}, view);
         // A recipe on its way to replace the one being cooked may not come, so that one still counts until it does.
         if (stash == null && waitingAside == null) publishSession();
         boolean ringing = timers.ringing();

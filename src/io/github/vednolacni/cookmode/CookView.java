@@ -15,11 +15,13 @@ import android.widget.TextView;
 import java.util.Collections;
 import java.util.List;
 import me.jxl.kiosk.plugins.KsTheme;
+import me.jxl.kiosk.plugins.KsViewContext;
 
 /**
  * The one long-lived view of the main overlay. Creating an overlay takes seconds on a slow tablet, so the pages swap
  * inside it. A page is built when it comes and then changes in place, and a banner, the running timers and the alarm
- * sit around whichever page is up. Main thread only.
+ * sit around whichever page is up. The same view serves the window and the kiosk view, each with one of its own, and
+ * both show the controller's one model. Main thread only.
  */
 final class CookView extends FrameLayout {
     /** From this width the pages lay out in two columns. */
@@ -28,9 +30,13 @@ final class CookView extends FrameLayout {
     private static final int SAME_WIDTH_DP = 48;
     /** A wet finger can land twice. What comes up under it after the first touch must not take the second. */
     private static final long GUARD_MS = 350L;
+    /** About what KS's header takes above the kiosk view, for a first guess at its height. Its first layout says. */
+    private static final int HEADER_GUESS_DP = 56;
 
     private final Ui.Actions actions;
     private final Images images;
+    /** The kiosk view's, or null in the window. */
+    private final KsViewContext viewContext;
     private final Parts parts;
     private FrameLayout holder;
     private View banner;
@@ -64,16 +70,23 @@ final class CookView extends FrameLayout {
     private KsTheme kiosk;
     private boolean warm;
 
-    CookView(Context context, KsTheme theme, Ui.Actions actions, Images images) {
+    CookView(Context context, KsTheme theme, Ui.Actions actions, Images images, KsViewContext viewContext) {
         super(context);
         this.actions = actions;
         this.images = images;
+        this.viewContext = viewContext;
         kiosk = theme;
-        parts = new Parts(context, theme);
+        parts = new Parts(context, looks(theme));
+        parts.inView(viewContext != null);
         DisplayMetrics display = context.getResources().getDisplayMetrics();
         width = display.widthPixels;
         laidOutFor = width;
-        height = display.heightPixels;
+        height = display.heightPixels - (viewContext != null ? parts.px(HEADER_GUESS_DP) : 0);
+    }
+
+    /** Warm kitchen's colors or KS's, and in the kiosk view on the ground of KS's views. */
+    private KsTheme looks(KsTheme theme) {
+        return viewContext != null ? Looks.inView(theme, warm) : Looks.of(theme, warm);
     }
 
     void show(Model next) {
@@ -89,7 +102,7 @@ final class CookView extends FrameLayout {
 
     void theme(KsTheme theme) {
         kiosk = theme;
-        parts.theme(Looks.of(theme, warm));
+        parts.theme(looks(theme));
         if (model != null) rebuild();
     }
 
@@ -97,8 +110,13 @@ final class CookView extends FrameLayout {
     void look(boolean next) {
         if (next == warm) return;
         warm = next;
-        parts.theme(Looks.of(kiosk, warm));
+        parts.theme(looks(kiosk));
         if (model != null) rebuild();
+    }
+
+    /** The timer sheet, from the kiosk view's header. */
+    void openTimers() {
+        if (timerViews != null) timerViews.openSheet();
     }
 
     /** The view is going away. */
@@ -135,8 +153,10 @@ final class CookView extends FrameLayout {
         super.onSizeChanged(newWidth, newHeight, oldWidth, oldHeight);
         // Turning the tablet changes the width. A bar coming or going takes a little height, which is no reason for a new page.
         boolean turned = Math.abs(newWidth - laidOutFor) >= parts.px(SAME_WIDTH_DP);
+        // The kiosk view's height was a guess, which its first layout sets right. The pages size their photos by it.
+        boolean guessed = viewContext != null && oldWidth == 0 && oldHeight == 0 && Math.abs(newHeight - height) >= parts.px(SAME_WIDTH_DP);
         width = newWidth;
-        if (!turned) return;
+        if (!turned && !guessed) return;
         laidOutFor = newWidth;
         height = newHeight;
         if (model != null) post(() -> Parts.guard(this::rebuild));
@@ -174,6 +194,8 @@ final class CookView extends FrameLayout {
         addView(timerViews.sheet(), new LayoutParams(Parts.MATCH, Parts.MATCH));
         addView(timerViews.alarm(), new LayoutParams(Parts.MATCH, Parts.MATCH));
         timerViews.show(timers);
+        // Compass does not know a strip that scrolls sideways, so the strip keeps its drags. Elsewhere a swipe is Compass's.
+        if (viewContext != null) viewContext.claimTouch(timerViews.strip(), true, false);
         showModel();
     }
 

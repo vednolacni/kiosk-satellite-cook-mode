@@ -3,6 +3,7 @@ package io.github.vednolacni.cookmode;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
@@ -37,6 +38,7 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -69,9 +71,12 @@ import java.util.concurrent.Executor;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import me.jxl.kiosk.plugins.KsTheme;
+import me.jxl.kiosk.plugins.KsViewContext;
+import me.jxl.kiosk.plugins.KsViewHeader;
 import me.jxl.kiosk.plugins.OverlayFactory;
 import me.jxl.kiosk.plugins.OverlaySpec;
 import me.jxl.kiosk.plugins.PluginHost;
+import me.jxl.kiosk.plugins.PluginViewFactory;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -134,7 +139,12 @@ public final class ViewsTest {
         final Map<String, Object> saved = new HashMap<>();
         String status = "";
         boolean statusError;
+        PluginViewFactory viewFactory;
 
+        @Override public void registerView(String key, PluginViewFactory factory) {
+            assertEquals(Cook.VIEW_KEY, key);
+            viewFactory = factory;
+        }
         @Override public void executeCommand(String command, Map<String, Object> arguments, CommandCallback callback) {
             commands.add(command);
             callback.onResult(true, "getDeviceInfo".equals(command) ? Collections.singletonMap("name", "Letna Kuhinja") : null, null);
@@ -305,7 +315,7 @@ public final class ViewsTest {
     }
 
     private View mainView() {
-        return host.overlays.get(Cook.MAIN).view;
+        return kioskView != null ? kioskView : host.overlays.get(Cook.MAIN).view;
     }
 
     /** A text's size in sp. */
@@ -3891,10 +3901,18 @@ public final class ViewsTest {
         Collections.addAll(files, new File(root, "sdk/src/me/jxl/kiosk/plugins").listFiles());
         Set<String> asked = new TreeSet<>();
         Pattern quoted = Pattern.compile("\"([a-z][A-Za-z]*)\"");
+        Pattern unused = Pattern.compile("\\b(raisedCard|rowBackground|tappableRow)\\(|theme(\\(\\))?\\.panel\\(");
         for (File file : files) {
             // Looks names every role to define Warm kitchen, and asks for none.
             if (!file.getName().endsWith(".java") || file.getName().equals("Looks.java")) continue;
-            Matcher word = quoted.matcher(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            String source = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            if (file.getPath().contains("cookmode")) {
+                assertFalse(file.getName() + " uses a surface of KS's views that this test leaves out", unused.matcher(source).find());
+            } else if (file.getName().equals("KsTheme.java")) {
+                // The surfaces for KS's views that Cook Mode does not use, with the roles they ask for.
+                source = withoutMethods(source, "raisedCard", "panel", "rowBackground", "tappableRow");
+            }
+            Matcher word = quoted.matcher(source);
             while (word.find()) {
                 if (ROLES.contains(word.group(1))) asked.add(word.group(1));
             }
@@ -3907,6 +3925,23 @@ public final class ViewsTest {
                 assertTrue("Warm kitchen's " + shade + " colors lack " + role, Looks.warm(dark).containsKey(role));
             }
         }
+    }
+
+    /** The source without the methods of these names, each from its declaration to its closing brace. */
+    private static String withoutMethods(String source, String... names) {
+        for (String name : names) {
+            Matcher declared = Pattern.compile("public [A-Za-z]+ " + name + "\\(").matcher(source);
+            assertTrue("KsTheme has " + name, declared.find());
+            int depth = 0;
+            int end = source.indexOf('{', declared.end());
+            do {
+                char c = source.charAt(end++);
+                if (c == '{') depth++;
+                if (c == '}') depth--;
+            } while (depth > 0);
+            source = source.substring(0, declared.start()) + source.substring(end);
+        }
+        return source;
     }
 
     /** The longest label on the last page, logging the meal in Slovenian, is whole at 19 sp on the smallest screen. */
@@ -3990,8 +4025,248 @@ public final class ViewsTest {
 
     /** The panel's background color. */
     private int ground() {
-        return ((ColorDrawable) host.overlays.get(Cook.MAIN).view.getBackground()).getColor();
+        return ((ColorDrawable) mainView().getBackground()).getColor();
     }
+
+    // The kiosk view: the same pages in a view of KS's own, under the header KS draws.
+
+    /** What KS gives a plugin view: a layout class, the header it draws, and the drags the view keeps from Compass. */
+    private final class ViewContext implements KsViewContext {
+        final List<KsViewHeader> headers = new ArrayList<>();
+        final List<View> claimedSideways = new ArrayList<>();
+        final List<View> claimedOther = new ArrayList<>();
+        int closes;
+        @Override public String key() { return Cook.VIEW_KEY; }
+        @Override public String layoutClass() {
+            android.util.DisplayMetrics display = activity.getResources().getDisplayMetrics();
+            float wide = display.widthPixels / display.density;
+            float tall = display.heightPixels / display.density;
+            return wide < 640 ? LAYOUT_NARROW : tall < 600 ? LAYOUT_SHORT : LAYOUT_ROOMY;
+        }
+        @Override public boolean isFullBleed() { return false; }
+        @Override public int headerInsetDp() { return 0; }
+        @Override public String activeTab() { return ""; }
+        @Override public Map<String, Object> activeUser() { return Collections.<String, Object>emptyMap(); }
+        @Override public List<String> args() { return Collections.<String>emptyList(); }
+        @Override public void setHeader(KsViewHeader header) { headers.add(header); }
+        @Override public void claimTouch(View view, boolean horizontal, boolean vertical) {
+            if (horizontal && !vertical) claimedSideways.add(view);
+            else claimedOther.add(view);
+        }
+        @Override public void close() { closes++; }
+        KsViewHeader header() { return headers.get(headers.size() - 1); }
+    }
+
+    /** About what KS's header takes on a tablet, and on a narrow screen where the tabs drop to a second row. */
+    private static final int HEADER_DP = 56;
+    private static final int HEADER_NARROW_DP = 112;
+
+    private View kioskView;
+    private ViewContext viewContext;
+
+    /**
+     * KS builds the view on the main thread and puts it under its header, then shows it. The header is a plain band here,
+     * on KS's ground: what KS draws in it is KS's own, and no picture of it is made up.
+     */
+    private void openView(int headerDp, String... args) {
+        viewContext = new ViewContext();
+        View band = new View(activity);
+        band.setBackgroundColor(theme.groundColor());
+        content.addView(band, new FrameLayout.LayoutParams(-1, theme.px(headerDp)));
+        kioskView = host.viewFactory.create(activity, theme, viewContext);
+        FrameLayout.LayoutParams under = new FrameLayout.LayoutParams(-1, -1);
+        under.topMargin = theme.px(headerDp);
+        content.addView(kioskView, under);
+        host.viewFactory.onShow(kioskView, Arrays.asList(args));
+        settle();
+    }
+
+    /** Every button TalkBack can reach says what it is, by its words or by a description. */
+    private static void assertNamed(View view) {
+        List<String> nameless = new ArrayList<>();
+        nameless(view, nameless);
+        assertTrue("buttons without a name: " + nameless, nameless.isEmpty());
+    }
+
+    private static void nameless(View view, List<String> found) {
+        if (view.getVisibility() != View.VISIBLE) return;
+        if (view.isClickable() && view.getWidth() > 0 && !named(view)) found.add(view.getClass().getSimpleName() + " " + view.getWidth() + "x" + view.getHeight() + " in a " + view.getParent().getClass().getSimpleName());
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) nameless(group.getChildAt(i), found);
+        }
+    }
+
+    private static boolean named(View view) {
+        if (view.getVisibility() != View.VISIBLE) return false;
+        if (view.getContentDescription() != null && view.getContentDescription().length() > 0) return true;
+        if (view instanceof TextView && ((TextView) view).getText().length() > 0) return true;
+        // An empty field says its hint.
+        if (view instanceof TextView && ((TextView) view).getHint() != null && ((TextView) view).getHint().length() > 0) return true;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) if (named(group.getChildAt(i))) return true;
+        }
+        return false;
+    }
+
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void theKioskViewOnASmallTablet() {
+        kioskViewWalk("view-small", true, HEADER_DP);
+    }
+
+    @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
+    public void theKioskViewStandingUp() {
+        kioskViewWalk("view-port", false, HEADER_NARROW_DP);
+    }
+
+    @Test @Config(qualifiers = "w400dp-h800dp-port-xhdpi")
+    public void theKioskViewOnANarrowScreen() {
+        kioskViewWalk("view-narrow", true, HEADER_NARROW_DP);
+    }
+
+    /** From the first page to a step and back, under KS's header, with no close button of its own and no swipes of its own. */
+    private void kioskViewWalk(String shots, boolean dark, int headerDp) {
+        english = true;
+        foodPhotos = true;
+        begin(shots, dark, settings("English"));
+        openView(headerDp);
+        assertNull("the window stays closed", host.overlays.get(Cook.MAIN));
+        assertEquals("Open", host.entities.get("view"));
+        assertEquals("the pages fill what the header leaves", content.getHeight() - theme.px(headerDp), kioskView.getHeight());
+        assertNull("KS's header has the close button", described(s.close));
+        assertNotNull(find("Leftovers"));
+        assertEquals("the ground of KS's views", theme.groundColor(), ground());
+        shot("1-home");
+        assertReadable("1-home");
+        assertNamed(kioskView);
+        // Compass does not know a strip that scrolls sideways, so the timers' strip keeps its drags, and nothing else is claimed.
+        // A rebuild makes a new strip, and claims it again.
+        View strip = viewContext.claimedSideways.get(viewContext.claimedSideways.size() - 1);
+        assertTrue(strip instanceof HorizontalScrollView);
+        assertTrue("the strip on screen is the one claimed", strip.isAttachedToWindow());
+        assertTrue(viewContext.claimedOther.isEmpty());
+        assertTrue(viewContext.header().trail().isEmpty());
+        assertFalse(viewContext.header().canGoBack());
+
+        tap(find("Beef goulash"));
+        assertNotNull(find(s.startCooking));
+        assertNull(described(s.close));
+        assertEquals("Beef goulash", viewContext.header().trail());
+        assertTrue(viewContext.header().canGoBack());
+        shot("2-recipe");
+        assertReadable("2-recipe");
+        assertNamed(kioskView);
+
+        tap(find(s.startCooking));
+        TextView step = containing("Finely chop");
+        assertNotNull(step);
+        assertNull(described(s.close));
+        assertInView(find(s.nextStep));
+        assertEquals(2, viewContext.header().tabs().size());
+        assertEquals(Cook.TAB_COOKING, viewContext.header().activeTab());
+        tapChip(step);
+        advance(3);
+        shot("3-step");
+        assertReadable("3-step");
+        assertNamed(kioskView);
+        // A swipe across the step is Compass's: the step stays.
+        String at = counter();
+        swipe(0.8f, 0.6f, 0.2f, 0.6f);
+        assertEquals(at, counter());
+        tap(find(s.nextStep));
+        assertNotEquals(at, counter());
+
+        // The header's Timers opens the sheet.
+        host.viewFactory.onAction(kioskView, Cook.ACTION_TIMERS);
+        settle();
+        assertNotNull(find(s.newTimer));
+        assertReadable("3-timers");
+        shot("4-timers");
+        tapAt(4, theme.px(headerDp) + 4);
+        assertNull(find(s.newTimer));
+
+        // Back in the header goes where the page's own back goes, and the first tab to the first page.
+        assertTrue(host.viewFactory.onBack(kioskView));
+        settle();
+        assertNotNull(find(s.ingredients));
+        host.viewFactory.onTabSelected(kioskView, Cook.TAB_TODAY);
+        settle();
+        assertNotNull(find("Leftovers"));
+        assertFalse("on the first page KS closes the view", host.viewFactory.onBack(kioskView));
+
+        // Swiped away, the dock shows what is cooking, and going back to it finds the step.
+        host.viewFactory.onHide(kioskView);
+        settle();
+        assertEquals("Closed", host.entities.get("view"));
+        assertNotNull(host.overlays.get(Cook.DOCK));
+        host.viewFactory.onShow(kioskView, Arrays.asList("cooking"));
+        settle();
+        assertNull(host.overlays.get(Cook.DOCK));
+        assertNotNull(containing("Finely chop") == null ? find(s.nextStep) : containing("Finely chop"));
+        host.viewFactory.onDestroy(kioskView);
+        content.removeView(kioskView);
+        settle();
+        assertEquals("Closed", host.entities.get("view"));
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theKioskViewInKioskSatellitesDarkColors() {
+        kioskViewLooks("view-ks-dark", true, "Kiosk Satellite");
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theKioskViewInKioskSatellitesLightColors() {
+        kioskViewLooks("view-ks-light", false, "Kiosk Satellite");
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theKioskViewInWarmKitchenDark() {
+        kioskViewLooks("view-warm-dark", true, "Warm kitchen");
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theKioskViewInWarmKitchenLight() {
+        kioskViewLooks("view-warm-light", false, "Warm kitchen");
+    }
+
+    /** Every text reads on its ground in the kiosk view too, whose ground with KS's colors is that of KS's views. */
+    private void kioskViewLooks(String shots, boolean dark, String look) {
+        english = true;
+        foodPhotos = true;
+        Map<String, Object> values = settings("English");
+        values.put("look", look);
+        begin(shots, dark, values);
+        openView(HEADER_DP);
+        int ground = "Warm kitchen".equals(look) ? Looks.warm(dark).get("surface") : theme.groundColor();
+        assertEquals("the view's ground", ground, ground());
+        assertReadable("home");
+        tap(find("Beef goulash"));
+        assertReadable("recipe");
+        tap(find(s.startCooking));
+        tapChip(containing("Finely chop"));
+        advance(3);
+        shot("step");
+        assertReadable("step");
+        tap(described(s.ingredients));
+        assertReadable("step-ingredients");
+        tap(described(s.ingredients));
+        // Every step on one page, as the other way to cook.
+        values.put("stepLayout", "All on one page");
+        cook.configure(values);
+        settle();
+        shot("all-steps");
+        assertReadable("all-steps");
+        assertNull(described(s.close));
+        // KS changes its theme: the view follows, still on KS's ground or Warm kitchen's.
+        theme = theme(!dark);
+        host.viewFactory.onThemeChanged(kioskView, theme);
+        settle();
+        int turned = "Warm kitchen".equals(look) ? Looks.warm(!dark).get("surface") : theme.groundColor();
+        assertEquals(turned, ground());
+        assertReadable("all-steps-turned");
+    }
+
 
     private void shot(String name) {
         settle();

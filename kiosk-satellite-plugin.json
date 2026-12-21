@@ -5,7 +5,7 @@
   "version": "0.6.0",
   "apiVersion": 1,
   "minAndroidSdk": 26,
-  "minAppVersion": "2026.12.22",
+  "minAppVersion": "2026.12.29",
   "entryClass": "io.github.vednolacni.cookmode.CookModePlugin",
   "description": "A real cook mode for the kitchen tablet. Connects straight to your Tandoor, Norish or Mealie server: today's meal one tap away, every recipe to browse and search, pictures, one big step at a time, servings that rescale, timers from the recipe's own words, read-aloud, and a screen that stays on while you cook. Its cards put the meal plan, the recipe being cooked and the timers on a native dashboard. No Home Assistant integration needed.",
   "author": "vednolacni",
@@ -18,7 +18,8 @@
     "host.control",
     "ha",
     "dashboard.card",
-    "dashboard.template"
+    "dashboard.template",
+    "view"
   ],
   "settings": [
     {
@@ -117,7 +118,7 @@
         "key": "stepLayout",
         "equals": "One at a time"
       },
-      "description": "Turn off if a splashing hand keeps changing the step."
+      "description": "Turn off if a splashing hand keeps changing the step. In Compass a swipe is Compass's, and never changes it."
     },
     {
       "key": "markCooked",
@@ -396,6 +397,22 @@
     {
       "id": "cookingFinished",
       "title": "Cooking finished"
+    }
+  ],
+  "views": [
+    {
+      "key": "cook",
+      "title": "Cook Mode",
+      "icon": "mdi:chef-hat",
+      "layout": "standard",
+      "quickControls": true,
+      "actions": [
+        {
+          "id": "timers",
+          "label": "Timers",
+          "icon": "mdi:timer-outline"
+        }
+      ]
     }
   ],
   "dashboard": {

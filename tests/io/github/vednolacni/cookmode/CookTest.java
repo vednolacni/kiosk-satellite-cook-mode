@@ -4,9 +4,11 @@ package io.github.vednolacni.cookmode;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.Executor;
+import me.jxl.kiosk.plugins.KsViewHeader;
 import me.jxl.kiosk.plugins.OverlayFactory;
 import me.jxl.kiosk.plugins.OverlaySpec;
 import me.jxl.kiosk.plugins.PluginHost;
+import me.jxl.kiosk.plugins.PluginViewFactory;
 
 /** The controller end to end against a fake host, view and recipe source: everything but the Android views. */
 public final class CookTest {
@@ -40,6 +42,9 @@ public final class CookTest {
         /** KS refuses commands and calls, as it does with too many pending. */
         boolean refuse;
         boolean refuseOverlays;
+        /** The kiosk views KS took, and whether it takes any, which a release before 2026.12.29 does not. */
+        final Map<String, PluginViewFactory> views = new HashMap<>();
+        boolean viewsOn = !olderKiosk;
         public void executeCommand(String command, Map<String, Object> arguments, CommandCallback callback) {
             assert arguments.size() <= 2 && callback != null;
             if (refuse) throw new IllegalStateException("At most 8 KS commands may be pending");
@@ -68,6 +73,11 @@ public final class CookTest {
             overlays.put(key, spec);
         }
         public void hideOverlay(String key) { overlays.remove(key); }
+        public void registerView(String key, PluginViewFactory factory) {
+            if (!viewsOn) throw new UnsupportedOperationException("Plugin views are unavailable");
+            assert key.matches("[a-z][a-z0-9_-]{0,39}") && factory != null;
+            views.put(key, factory);
+        }
         public void status(String message, boolean error) { assert message.length() <= 1000; status = message; statusError = error; }
         public void publishSelect(String key, String name, String[] options, String state) { assert Arrays.asList(options).contains(state); entities.put(key, state); }
         public void publishBinarySensor(String key, String name, String deviceClass, Boolean state) { entities.put(key, state); }
@@ -159,6 +169,15 @@ public final class CookTest {
         final Map<Runnable, Long> tasks = new LinkedHashMap<>();
         public OverlayFactory main(Ui.Actions actions) { this.actions = actions; return (context, theme) -> null; }
         public OverlayFactory dock(Ui.Actions actions) { this.actions = actions; return (context, theme) -> null; }
+        public PluginViewFactory view(Ui.Actions actions) { this.actions = actions; return (context, theme, viewContext) -> null; }
+        /** What the kiosk view's header shows now, and how many times it changed. */
+        KsViewHeader header;
+        int headers;
+        public void viewHeader(KsViewHeader next) { header = next; headers++; }
+        /** How many times the view was asked to close. KS then hides it, unless it is Compass's center. */
+        int viewCloses;
+        boolean centerOfCompass;
+        public void closeView() { viewCloses++; if (!centerOfCompass && actions != null) actions.viewHidden(); }
         public void render(Model model) { this.model = model; renders++; }
         public void renderDock(String cooking, Strings strings) { dock = cooking; }
         public void sound(Settings.Tone tone, boolean mediaStream, int minutes) { this.tone = tone; }
@@ -236,6 +255,8 @@ public final class CookTest {
     }
 
     static final TestClock clock = new TestClock();
+    /** The next host is a Kiosk Satellite without plugin views. */
+    static boolean olderKiosk;
     static final LocalDate TODAY = LocalDate.of(2026, 11, 1);
     static Host host;
     static FakeUi ui;
@@ -300,6 +321,9 @@ public final class CookTest {
 
     public static void main(String[] args) {
         startAndHome();
+        kioskView();
+        kioskViewHeader();
+        olderKioskView();
         cookingFlow();
         timers();
         screen();
@@ -1001,6 +1025,150 @@ public final class CookTest {
         net.runAll();
         assert LocalDate.of(2026, 12, 1).equals(source.reachFrom) : source.reachFrom;
         cook.close();
+    }
+
+    static List<String> tabs(KsViewHeader header) {
+        List<String> ids = new ArrayList<>();
+        for (Map<String, Object> tab : header.tabs()) ids.add(tab.get("id") + " " + tab.get("label"));
+        return ids;
+    }
+
+    /** The kiosk view shows the same state as the window, and one of them is on screen at a time. */
+    static void kioskView() {
+        fresh(settings());
+        net.runAll();
+        assert host.views.containsKey(Cook.VIEW_KEY) && host.views.size() == 1;
+
+        // A swipe in Compass brings it: no window, the select says it is open, and the first page loads.
+        ui.actions.viewShown(Collections.<String>emptyList());
+        assert !host.overlays.containsKey(Cook.MAIN) && "Open".equals(host.entities.get("view")) : host.overlays;
+        assert ui.model.recipesLoading && ui.model.page == Model.Page.HOME;
+        net.runAll();
+        assert ui.model.recipes.size() == 2;
+        // A command acts in it, rather than open the window under it.
+        cook.execute("openCookMode");
+        cook.execute("nextStep");
+        assert !host.overlays.containsKey(Cook.MAIN) : host.overlays;
+        net.runAll();
+        assert ui.model.page == Model.Page.RECIPE && "Pancakes".equals(ui.model.recipe.name);
+        cook.startCooking();
+        assert ui.model.page == Model.Page.STEP && ui.screenOn;
+        // Past the gap in which the same command is an echo.
+        clock.seconds(1);
+        cook.execute("nextStep");
+        assert ui.model.pageNumber == 2 && !host.overlays.containsKey(Cook.MAIN) : ui.model.pageNumber;
+
+        // Swiped away: closed, the dock takes over, and the place stays.
+        ui.actions.viewHidden();
+        assert "Closed".equals(host.entities.get("view")) && host.overlays.containsKey(Cook.DOCK) && !ui.screenOn;
+        // A step command with nothing on screen opens the window, as before.
+        cook.execute("previousStep");
+        assert host.overlays.containsKey(Cook.MAIN) && !host.overlays.containsKey(Cook.DOCK) && ui.model.pageNumber == 2;
+        // The view comes while the window is up, from its Quick Controls tile: the window goes, and nothing else does.
+        clock.seconds(1);
+        ui.actions.viewShown(Collections.<String>emptyList());
+        assert !host.overlays.containsKey(Cook.MAIN) && !host.overlays.containsKey(Cook.DOCK) && "Open".equals(host.entities.get("view"));
+        cook.onEvent("overlay.closed", event("key", Cook.MAIN));
+        assert "Open".equals(host.entities.get("view")) && ui.model.page == Model.Page.STEP && ui.screenOn;
+
+        // Its link leads where openCookMode's does.
+        cook.home();
+        ui.actions.viewShown(Arrays.asList("cooking"));
+        assert ui.model.page == Model.Page.STEP && ui.model.pageNumber == 2;
+        // Whatever else someone typed after it counts as nothing.
+        ui.actions.viewShown(Arrays.asList("meal", "1", "extra"));
+        assert ui.model.page == Model.Page.STEP;
+
+        // Close in Compass's center leaves it there, and elsewhere KS takes it away.
+        ui.centerOfCompass = true;
+        cook.close();
+        assert ui.viewCloses == 1 && "Open".equals(host.entities.get("view"));
+        ui.centerOfCompass = false;
+        cook.close();
+        assert ui.viewCloses == 2 && "Closed".equals(host.entities.get("view")) && host.overlays.containsKey(Cook.DOCK);
+        assert ui.model.page == Model.Page.STEP : "Closing keeps the place";
+
+        // End cooking keeps the view where the cook put it, on its first page.
+        ui.actions.viewShown(Collections.<String>emptyList());
+        cook.endCooking();
+        assert "Open".equals(host.entities.get("view")) && ui.model.page == Model.Page.HOME && ui.viewCloses == 2;
+
+        // A meal from the link, and the last page: leaving the view then ends cooking, as closing the window does.
+        ui.actions.viewShown(Arrays.asList("meal", "1"));
+        net.runAll();
+        assert ui.model.page == Model.Page.RECIPE && "Pancakes".equals(ui.model.recipe.name) && ui.model.servings == 2;
+        cook.startCooking();
+        cook.next();
+        cook.next();
+        assert ui.model.page == Model.Page.FINISH;
+        ui.actions.viewHidden();
+        assert ui.model.page == Model.Page.HOME && Boolean.FALSE.equals(host.entities.get("cooking"));
+        // Gone twice, or gone without having come, changes nothing.
+        ui.actions.viewHidden();
+        assert "Closed".equals(host.entities.get("view"));
+    }
+
+    /** The header: the recipe after the view's name, Back past the first page, and two tabs while a recipe is cooked. */
+    static void kioskViewHeader() {
+        fresh(settings());
+        net.runAll();
+        assert ui.header != null && ui.header.trail().isEmpty() && !ui.header.canGoBack() && ui.header.tabs().isEmpty();
+        assert ui.header.actions().size() == 1 && Cook.ACTION_TIMERS.equals(ui.header.actions().get(0).get("id")) && "Timers".equals(ui.header.actions().get(0).get("label"));
+        assert Boolean.FALSE.equals(ui.header.actions().get(0).get("primary"));
+        ui.actions.viewShown(Collections.<String>emptyList());
+        net.runAll();
+        // Only a change goes to KS.
+        int headers = ui.headers;
+        cook.touched();
+        net.runAll();
+        assert ui.headers == headers;
+        assert !ui.actions.viewBack() : "On the first page KS closes the view";
+
+        cook.openRecipe(new RecipeSource.Summary("7", "Pancakes", "", 30));
+        net.runAll();
+        assert "Pancakes".equals(ui.header.trail()) && ui.header.canGoBack() && ui.header.tabs().isEmpty() : ui.header.trail();
+        cook.startCooking();
+        assert tabs(ui.header).equals(Arrays.asList("today Today", "cooking Cooking")) && "cooking".equals(ui.header.activeTab()) : tabs(ui.header);
+        ui.actions.viewTab("today");
+        assert ui.model.page == Model.Page.HOME && "today".equals(ui.header.activeTab()) && !ui.header.canGoBack() && ui.header.trail().isEmpty();
+        ui.actions.viewTab("cooking");
+        assert ui.model.page == Model.Page.STEP && "cooking".equals(ui.header.activeTab());
+        ui.actions.viewTab("nonsense");
+        assert ui.model.page == Model.Page.STEP;
+
+        // Back goes where each page's own back button goes.
+        assert ui.actions.viewBack() && ui.model.page == Model.Page.RECIPE;
+        assert ui.actions.viewBack() && ui.model.page == Model.Page.HOME;
+        cook.resumeCooking();
+        cook.next();
+        cook.next();
+        assert ui.model.page == Model.Page.FINISH && ui.header.canGoBack();
+        assert ui.actions.viewBack() && ui.model.page == Model.Page.STEP;
+
+        // In the panel's language, and named for the first page as it is.
+        Map<String, Object> values = settings();
+        values.put("language", "Slovenščina");
+        values.put("showPlan", false);
+        cook.configure(values);
+        assert tabs(ui.header).equals(Arrays.asList("today Recepti", "cooking Kuhanje")) && "Časovniki".equals(ui.header.actions().get(0).get("label")) : tabs(ui.header);
+    }
+
+    /** A Kiosk Satellite without plugin views: the window alone, and nothing asked of a view. */
+    static void olderKioskView() {
+        olderKiosk = true;
+        try {
+            fresh(settings());
+        } finally {
+            olderKiosk = false;
+        }
+        net.runAll();
+        assert host.views.isEmpty() && ui.headers == 0;
+        cook.execute("openCookMode");
+        assert host.overlays.containsKey(Cook.MAIN) && "Open".equals(host.entities.get("view"));
+        cook.openRecipe(new RecipeSource.Summary("7", "Pancakes", "", 30));
+        net.runAll();
+        cook.startCooking();
+        assert ui.headers == 0 && ui.model.page == Model.Page.STEP;
     }
 
     static void startAndHome() {
