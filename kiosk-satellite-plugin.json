@@ -227,7 +227,7 @@
       "title": "Timer card over everything",
       "default": true,
       "group": "Timers",
-      "description": "Also over the screensaver, except a black one until a timer rings, and over the kiosk's menu and its camera views. Off, it sits with the dashboard."
+      "description": "Also over the screensaver, except a black one until a timer rings, and over Quick Controls and the kiosk's camera views. Off, it sits with the dashboard."
     },
     {
       "key": "readAloud",

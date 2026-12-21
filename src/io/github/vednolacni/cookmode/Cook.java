@@ -506,7 +506,7 @@ final class Cook implements Ui.Actions {
 
     /**
      * The parts that follow the command in a dashboard link, such as ks://plugin/cook-mode/openCookMode/meal/12, which
-     * KS passes as a list under "args". A gesture, the drawer and Home Assistant pass none. Anything but a list of text
+     * KS passes as a list under "args". A gesture, Quick Controls and Home Assistant pass none. Anything but a list of text
      * counts as none.
      */
     static List<String> linkArguments(Map<String, Object> arguments) {
@@ -521,7 +521,7 @@ final class Cook implements Ui.Actions {
     }
 
     /**
-     * A command from a gesture, the drawer, Home Assistant or a dashboard link. Only a link carries arguments, the parts
+     * A command from a gesture, Quick Controls, Home Assistant or a dashboard link. Only a link carries arguments, the parts
      * that follow the command in it, and they are whatever the dashboard's author typed.
      */
     synchronized void execute(String command, List<String> arguments) {

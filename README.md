@@ -93,7 +93,7 @@ All of it in more words:
 - **A screen that stays on.** The screensaver holds back while a recipe is up, until nobody has touched the tablet for as long as you choose, so a forgotten recipe does not keep it on all night.
 - **Hands-free.** Next step, Previous step, Read step, Start the step's timer, One more minute and Stop the alarm are plugin actions for claps, corner taps and Show fingers. A ringing timer takes the first such command and only goes quiet, so a false clap cannot wipe what ended. The next one clears it. One more minute is the exception: it starts the timer again for a minute.
 - **Finish.** After the last step it can add the meal to Tandoor's cook log, or make today the recipe's last made day in Mealie. Norish keeps none.
-- **Cards for a native dashboard.** The meal plan, the recipe being cooked and the timers are three cards for Kiosk Satellite's native dashboards, with a Kitchen dashboard to start from. A tap on a meal opens its recipe in the panel. With Compass navigation that puts today's meals one swipe away.
+- **Cards for a native dashboard.** The meal plan, the recipe being cooked and the timers are three cards for Kiosk Satellite's native dashboards, with a Kitchen dashboard to start from. A tap on a meal opens its recipe in the panel. In Compass that puts today's meals one swipe away.
 - **It remembers.** Closing the panel keeps your place. Opening it again returns to the same step, until you end cooking. Closing the last page ends cooking, because the meal is ready. The step also survives a restart of the kiosk, unless it stays off for about 12 hours. The timers survive however long it stays off. A timer that ended less than half an hour ago rings when the kiosk comes back, and the plugin's page mentions an older one.
 - **Three languages.** English, Slovenian and French, including Slovenian's four plural forms and the decimal commas of both. [Adding a language](CONTRIBUTING.md#adding-a-language) says how another one comes in.
 - **Its own screens.** The panel reads the recipes straight from the server and draws them itself. There is no web page in a frame, and the recipe app is only the place the recipes live.
@@ -108,7 +108,7 @@ You need Kiosk Satellite **2026.12.22** or newer, and a Tandoor, Mealie (v2.3 or
 2. **Turn it on** in the Plugin Manager and open its page, on the kiosk or in the remote admin.
 3. **Connect your recipes.** Pick the recipe app, enter the server's address and the API token or key, and press **Test** on the **Test connection** row. The [Guides](https://github.com/vednolacni/kiosk-satellite-cook-mode#guides) say how to make a token or key.
 4. **Try the alarm.** Press **Ring** on the **Test the timer sound** row, so a silent one shows before dinner.
-5. **Give the panel a way to open:** **Open Cook Mode** or **Toggle Cook Mode** on a gesture, in the kiosk drawer or as a Home Assistant button, or the cards below.
+5. **Give the panel a way to open:** **Open Cook Mode** or **Toggle Cook Mode** on a gesture, in Quick Controls or as a Home Assistant button, or the cards below.
 
 ## Cards on a native dashboard
 
@@ -117,7 +117,7 @@ You need Kiosk Satellite **2026.12.22** or newer, and a Tandoor, Mealie (v2.3 or
 To have today's meals one swipe away, and a recipe one tap more:
 
 1. Open **Settings > Native Dashboards**, on the kiosk or in the remote admin, choose **Start from template** and pick **Kitchen**, listed with Cook Mode's name. Give it a name, and change it as you like. On a dashboard you already have, the cards are under **Information** in **Add card**.
-2. Open **Settings > Navigation** and pick **Compass**. Tap **Add** at the end of a side of the layout and pick the dashboard you made.
+2. Open **Settings > Navigation**, tap **Add** at the end of a side of the layout and pick the dashboard you made.
 3. Swipe to it and tap a meal. The panel opens over the dashboard and keeps the swipes until you close it.
 
 The cards are new in 0.5.0 and have yet to be tried by hand on a tablet: the picture is drawn from their templates outside a kiosk, and on yours they take the colors of the dashboard. If one looks wrong, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
@@ -235,7 +235,7 @@ Opening one recipe can also say it is private and not shared with the token's us
 | | Ring for at most | The sound stops after this long, 1 to 10 minutes. The timer stays on the screen. |
 | | Test the timer sound | Rings for a few seconds and reports the volume, so a silent alarm shows before dinner. |
 | | Corner of the timer card | Where the small card sits while the panel is closed. |
-| | Timer card over everything | Also over the screensaver, except a black one until a timer rings, and over the kiosk's menu and its camera views. |
+| | Timer card over everything | Also over the screensaver, except a black one until a timer rings, and over Quick Controls and the kiosk's camera views. |
 | Read aloud | Voice | Off, Tablet voice or Home Assistant. |
 | | ESPHome node of this kiosk | Only if reading fails. The guide to reading aloud below says what it is. |
 | | Read each step by itself | Otherwise only when asked. |
@@ -261,7 +261,9 @@ Opening one recipe can also say it is private and not shared with the token's us
 | Stop the alarm | Silences ringing timers. A second time clears them. |
 | End cooking | Closes the panel and forgets the recipe. Timers keep running. |
 
-Use them in **Gestures > Run a plugin action**, add them to the kiosk drawer, or turn them into Home Assistant buttons on the plugin's page. Gestures can also react to three plugin triggers: **A timer ended**, **Cooking started** and **Cooking finished**.
+Use them in **Gestures > Run a plugin action**, turn on **Show in Quick Controls** for them on the plugin's page, or turn them into Home Assistant buttons there. Gestures can also react to three plugin triggers: **A timer ended**, **Cooking started** and **Cooking finished**.
+
+On a kiosk with users, a role under **Settings > Users & Roles** can leave Quick Controls items and gestures out for the people in it, and Cook Mode's actions go with them. If an action is missing for someone, look at their role first.
 
 The plugin also listens for Kiosk Satellite's stop word, which should silence an alarm the same way. Kiosk Satellite describes it for its own alerts, so that is still to be tried.
 
