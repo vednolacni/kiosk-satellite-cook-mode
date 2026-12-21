@@ -24,6 +24,7 @@ A [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) plugin for your
 
 <p>
 <a href="https://github.com/vednolacni/kiosk-satellite-cook-mode#get-started">Get started</a> &middot;
+<a href="https://github.com/vednolacni/kiosk-satellite-cook-mode#cook-mode-in-compass">In Compass</a> &middot;
 <a href="https://github.com/vednolacni/kiosk-satellite-cook-mode#cards-on-a-native-dashboard">Dashboard cards</a> &middot;
 <a href="https://github.com/vednolacni/kiosk-satellite-cook-mode#guides">Guides</a> &middot;
 <a href="https://github.com/vednolacni/kiosk-satellite-cook-mode/blob/main/CHANGELOG.md">What is new</a> &middot;
@@ -67,6 +68,7 @@ Make it yours:
 
 Also built in:
 
+- 🧭 **A view in Compass**, beside Calendar and To-do, and in Quick Controls.
 - 👏 **Hands-free.** Claps, corner taps and raised fingers can turn the step, start its timer or stop the alarm.
 - 🔊 **Read aloud**, by the tablet's voice or Home Assistant's.
 - 🏠 **Home Assistant.** Buttons that open the panel, and sensors for the recipe, the step and the timers.
@@ -85,7 +87,7 @@ All of it in more words:
 - **No meal plan needed.** Every recipe is on the same page, with the recently opened ones, with Norish the newest or with Mealie the recently made, and a search. The search has its own keys, Č, Š and Ž included, so it works on a kiosk with no Android keyboard. A household that never plans can turn **Show the meal plan** off, and the recipes take the whole page.
 - **Pictures.** Recipes and meals show their photos, loaded at the size they are shown so an old tablet copes. With Mealie a step shows the photos uploaded into it, each one whole: beside the step's words on a tablet lying down, under them on one standing up.
 - **A recipe before you start.** Its photo, times, ingredients to tick off, and servings that rescale every amount, including the amounts inside the steps. Chips warn of what is worth planning around: an overnight rest, a long wait, the oven's temperature.
-- **One big step at a time.** The text grows to fill the screen for a short step and shrinks for a long one, within the size you choose, with the steps around it fading away. Swipe in any direction or press Next. Long imported steps split into paragraphs. Each step shows its own ingredients, with Mealie the ones linked to it in the recipe's editor. The list button opens all of them beside the step, to tick off as you go, and they stay open from step to step.
+- **One big step at a time.** The text grows to fill the screen for a short step and shrinks for a long one, within the size you choose, with the steps around it fading away. Swipe in any direction or press Next. In Compass a swipe is Compass's, so there Next turns the step. Long imported steps split into paragraphs. Each step shows its own ingredients, with Mealie the ones linked to it in the recipe's editor. The list button opens all of them beside the step, to tick off as you go, and they stay open from step to step.
 - **Or every step on one page.** With **Show the steps** set to **All on one page**, the steps stand in a list beside the ingredients. A touch folds a step to its number once it is done, and another opens it again. **Next step** folds the one at hand, which alone has a colored number, and brings the next into view. On a screen too narrow for both, such as a smaller tablet standing up, the list button puts the ingredients in the steps' place, and each step says which of them it takes.
 - **Honest amounts.** The amounts the recipe app knows scale: Tandoor's, also inside the steps, Norish's ingredient list with each step's share of it, and Mealie's ingredient list with the lines each step names. A number simply typed into a step stays as written, so with changed servings the step says for how many servings its words were written.
 - **Timers from the recipe's own words.** "Simmer for 10–15 minutes" shows the duration as a chip in the sentence: tap it and the timer runs. English, Slovenian, German and French durations are read whatever language you choose, and in the first three also numbers in words, such as "an hour and 20 minutes" or "pet minut". A range or a choice of two times runs the shorter one, the first moment to check. Anything unclear, such as a time of day, stays plain text, and so does a limit such as "up to 10 minutes". Several run at once, with pause, plus and minus one minute and an alarm that a touch anywhere stops. They keep running when you leave the recipe or close the panel, when a small card shows them over the dashboard and the screensaver. A black screensaver turns the screen off, so there the card shows only once a timer rings.
@@ -94,6 +96,7 @@ All of it in more words:
 - **Hands-free.** Next step, Previous step, Read step, Start the step's timer, One more minute and Stop the alarm are plugin actions for claps, corner taps and Show fingers. A ringing timer takes the first such command and only goes quiet, so a false clap cannot wipe what ended. The next one clears it. One more minute is the exception: it starts the timer again for a minute.
 - **Finish.** After the last step it can add the meal to Tandoor's cook log, or make today the recipe's last made day in Mealie. Norish keeps none.
 - **Cards for a native dashboard.** The meal plan, the recipe being cooked and the timers are three cards for Kiosk Satellite's native dashboards, with a Kitchen dashboard to start from. A tap on a meal opens its recipe in the panel. In Compass that puts today's meals one swipe away.
+- **A view in Compass.** Cook Mode is also one of Kiosk Satellite's own views, beside Calendar and To-do, with KS's header above it. Put it in the Compass layout, add it to Quick Controls or open it with a gesture or a link. It shows the same recipe as the panel, at the same step.
 - **It remembers.** Closing the panel keeps your place. Opening it again returns to the same step, until you end cooking. Closing the last page ends cooking, because the meal is ready. The step also survives a restart of the kiosk, unless it stays off for about 12 hours. The timers survive however long it stays off. A timer that ended less than half an hour ago rings when the kiosk comes back, and the plugin's page mentions an older one.
 - **Three languages.** English, Slovenian and French, including Slovenian's four plural forms and the decimal commas of both. [Adding a language](CONTRIBUTING.md#adding-a-language) says how another one comes in.
 - **Its own screens.** The panel reads the recipes straight from the server and draws them itself. There is no web page in a frame, and the recipe app is only the place the recipes live.
@@ -108,7 +111,37 @@ You need Kiosk Satellite **2026.12.29** or newer, and a Tandoor, Mealie (v2.3 or
 2. **Turn it on** in the Plugin Manager and open its page, on the kiosk or in the remote admin.
 3. **Connect your recipes.** Pick the recipe app, enter the server's address and the API token or key, and press **Test** on the **Test connection** row. The [Guides](https://github.com/vednolacni/kiosk-satellite-cook-mode#guides) say how to make a token or key.
 4. **Try the alarm.** Press **Ring** on the **Test the timer sound** row, so a silent one shows before dinner.
-5. **Give the panel a way to open:** **Open Cook Mode** or **Toggle Cook Mode** on a gesture, in Quick Controls or as a Home Assistant button, or the cards below.
+5. **Give the panel a way to open:** Cook Mode in Compass, as below, **Open Cook Mode** or **Toggle Cook Mode** on a gesture, in Quick Controls or as a Home Assistant button, or the cards further down.
+
+## Cook Mode in Compass
+
+Cook Mode is also a view of Kiosk Satellite's own, beside Calendar and To-do, under the header KS draws. It has the same pages as the panel and the same recipe, so a step taken in one is the step in the other.
+
+1. Open **Settings > Navigation**, tap **Add** at the end of a side of the layout and pick **Cook Mode**.
+2. Swipe to it. Swiped away, the small timer card comes back with what is cooking, and swiping back finds the same page.
+
+It can also open over whatever is on the screen, and its close button goes back there. Placed in Compass, these slide to it instead:
+
+- its item in Quick Controls,
+- a gesture that opens a plugin view,
+- a link, such as the navigation path of a card's tap action.
+
+| Link | What it does |
+| --- | --- |
+| `ks://view/cook-mode/cook` | Opens the view where it was left. |
+| `ks://view/cook-mode/cook/cooking` | Opens the view at the step being cooked. With nothing being cooked it only opens. |
+
+How it differs from the panel:
+
+- KS's header has the back and close buttons, and **Timers**, which opens the timers. While a recipe is being cooked it also has two tabs: **Today**, or **Recipes** with the meal plan off, and **Cooking**.
+- A swipe belongs to Compass, so it does not change the step. **Next step** and the arrow do.
+- With the Kiosk Satellite look it stands on the ground of KS's own views. Warm kitchen keeps its colors.
+
+The actions, the cards and the timer card still open the panel. While the view is on the screen they act in the view, so the two never show at once.
+
+On a kiosk with users, a role sees the view only with **Plugin views** on under **Settings > Users & Roles**. It is on for Admin and Household, and off for Restricted and Guest. The panel does not need it.
+
+The view is new in 0.7.0 and has yet to be tried on a tablet, so there is no picture of it here. If something is hard to read or to hit on yours, or a swipe goes the wrong way, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
 
 ## Cards on a native dashboard
 
@@ -226,7 +259,7 @@ Opening one recipe can also say it is private and not shared with the token's us
 | Cooking | Show the steps | One at a time fills the screen with one step. All on one page lists every step beside the ingredients, and touching a step folds it to its number once it is done. |
 | | Size of a step's text | Normal, Large or Extra large. Short steps grow and long ones shrink within it. With every step on one page the words are three quarters of it. |
 | | Split long steps | Shows each paragraph of a long step as a step of its own. |
-| | Swipe to change steps | Turn off if a splashing hand keeps changing the step. Only for one step at a time. |
+| | Swipe to change steps | Turn off if a splashing hand keeps changing the step. Only for one step at a time, and only in the panel: in Compass a swipe is Compass's. |
 | | Record the meal in Tandoor or Mealie | Ask, Always or Never. Tandoor adds the meal to its cook log, and Never also keeps opened recipes out of its recently viewed list. Mealie makes today the recipe's last made day. Not with Norish, which keeps none. |
 | | Language | Auto, English, Slovenščina or Français. |
 | | Look | Kiosk Satellite, or Warm kitchen for a cream or deep brown ground and a herb green, after Norish's look. The timer card over the dashboard keeps the kiosk's colors. |

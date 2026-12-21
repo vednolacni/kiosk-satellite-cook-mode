@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+Cook Mode in Compass. The view has yet to be tried on a tablet: if something is hard to read or to hit on yours, or a swipe goes the wrong way, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
+
+- **Added** Cook Mode as a view of Kiosk Satellite's own, beside Calendar and To-do. Put it in the Compass layout under **Settings > Navigation**, add it to Quick Controls, open it with a gesture, or with `ks://view/cook-mode/cook` and `ks://view/cook-mode/cook/cooking`. It shows the same recipe as the panel, at the same step. KS's header has back, close and **Timers**, and while a recipe is being cooked the tabs **Today** and **Cooking**. A swipe there belongs to Compass, so only **Next step** and the arrow change the step. Swiped away, the timer card comes back with what is cooking.
+- **Added** with the Kiosk Satellite look the view stands on the ground of KS's own views. Warm kitchen keeps its colors.
+- **Changed** the actions, the cards and the timer card act in the view while it is on the screen, and otherwise open the panel as before.
+- **Changed** the README and the settings say Quick Controls where they said the drawer or the menu, which Kiosk Satellite 2026.12.28 replaced, and that a role under **Users & Roles** can leave out Cook Mode's actions in Quick Controls and on gestures. The view needs **Plugin views** for the role, which is off for Restricted and Guest.
+- **Changed** needs Kiosk Satellite 2026.12.29 or newer, the first with views. An older one keeps the Cook Mode it has until it is updated.
+
 ## 0.6.0
 
 Every step on one page. It has yet to be used by hand on a tablet: if something is hard to read or to hit on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
