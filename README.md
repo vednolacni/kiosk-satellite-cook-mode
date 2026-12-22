@@ -337,6 +337,8 @@ Kiosk Satellite has timers of its own. They are set by voice or in its **Timers*
 - A timer set by voice shows in Cook Mode with the others. So does one that another kiosk shares, with that kiosk's name.
 - The kiosk rings them all. Pause, plus, minus and **Stop** work from either side.
 
+![The timer sheet with three timers: the one of a step, one for rice that was set by voice, and one for the laundry from the kiosk in the utility room](docs/images/timers-by-voice.png)
+
 **To set it up:**
 
 1. On the kiosk, turn on Voice Satellite. Home Assistant holds the kiosk's timers, so without it Cook Mode goes on with its own.
