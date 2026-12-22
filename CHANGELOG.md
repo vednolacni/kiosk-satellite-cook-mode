@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+One list with Kiosk Satellite's own timers, if you turn it on. [amiel-35](https://github.com/amiel-35) had the idea and wrote the first version of it. It has yet to be tried on a tablet: if a timer on yours rings twice, late or not at all, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
+
+- **Added** **Use the kiosk's timers** under **Timers**, off by default. With it on, a timer started in a recipe is also one of Kiosk Satellite's own, so "add 2 minutes to my timer" finds it. A timer set by voice, and one that another kiosk shares, shows in Cook Mode with the others. The kiosk rings them all, with its own sound, and pause, plus, minus and **Stop** work from either side.
+- **Added** Cook Mode still counts every timer by itself and rings when the kiosk does not, such as while Home Assistant is away or after it has restarted and forgotten its timers.
+- **Added** a guide to it in the README, **Timers by voice**. It needs Voice Satellite on the kiosk. Set **Show timers as** there to **Audio only**, or the kiosk's full screen view covers the recipe.
+- **Fixed** a timer that rang while the tablet's clock was set back came back after a restart as one still running. It rings again, as any other does.
+
+With the setting off, nothing is asked of the kiosk's timers and the ones in Cook Mode are as before.
+
 ## 0.8.0
 
 AnyList, the fourth recipe app. [jbergler](https://github.com/jbergler) wrote it, and tried it on a kiosk tablet with a real account before the password got a setting of its own. If something is wrong with yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).

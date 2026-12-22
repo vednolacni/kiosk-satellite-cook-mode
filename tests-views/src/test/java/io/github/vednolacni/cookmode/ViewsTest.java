@@ -3491,6 +3491,29 @@ public final class ViewsTest {
         assertNotNull(find("garlic"));
     }
 
+    /** With the kiosk's timers in the list: the step's own, one set by voice and one that another kiosk shares. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theKiosksTimersForTheReadme() {
+        foodPhotos = true;
+        english = true;
+        Map<String, Object> values = settings("English");
+        values.put("kioskTimers", true);
+        begin("readme", true, values);
+        open();
+        tap(find("Beef goulash"));
+        tap(find(s.startCooking));
+        TextView step = containing("Finely chop");
+        assertNotNull(step);
+        settle();
+        tapChip(step);
+        theKioskHas(kioskTimer("01KD0000AB1111111111111111", "Rice", 715, false, ""), kioskTimer("shared:utility/01KD0000AB2222222222222222", "Laundry", 1685, false, "Utility room"));
+        advance(3);
+        assertEquals(3, cook.timers().size());
+        tap(described(s.timers));
+        assertNotNull(find(s.newTimer));
+        shot("timers-by-voice");
+    }
+
     // A step's own photos, as Mealie keeps them.
 
     /**
@@ -3842,6 +3865,72 @@ public final class ViewsTest {
         assertNotNull("the dock names the soonest timer's own recipe", findText(dock, text -> text.equals("Goveji golaž")));
         assertNull("not the one open now", findText(dock, text -> text.startsWith("Palačinke")));
         shot("dock");
+    }
+
+    /** With the kiosk's timers in the list, one set by voice goes by its own name, and one on another kiosk says which. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theKiosksTimersAreInTheList() {
+        Map<String, Object> values = settings("English");
+        values.put("kioskTimers", true);
+        begin("kiosk-timers", true, values);
+        open();
+        tap(find("Goveji golaž"));
+        tap(find(s.startCooking));
+        cook.startTimer("Sauce", 1200);
+        settle();
+        theKioskHas(kioskTimer("01KD0000AB1111111111111111", "Pizza", 600, false, ""), kioskTimer("shared:utility/01KD0000AB2222222222222222", "Laundry", 900, false, "Utility room"));
+        assertNotNull("the strip has the one set by voice", find("Pizza"));
+        assertNotNull("and the one that is shared", find("Laundry"));
+        TextView from = find("Utility room");
+        assertNotNull("with the kiosk it runs on", from);
+        assertEquals(theme.color("onSurfaceVariant"), from.getCurrentTextColor());
+        assertNotNull("beside the recipe's own", find(s.stepWord + " 1 · Sauce"));
+        shot("step");
+        tap(described(s.timers));
+        assertEquals("the sheet has it too", 2, count(content, text -> text.equals("Pizza")));
+        assertEquals("and names the other kiosk", 2, count(content, text -> text.equals("Utility room")));
+        shot("sheet");
+        View dock = closeToDock();
+        assertNotNull(findText(dock, text -> text.equals(Durations.clock(600) + "  +2")));
+        assertNotNull("the dock says what its clock is of", findText(dock, text -> text.equals("Pizza")));
+        assertNull("which is not the recipe", findText(dock, text -> text.startsWith("Goveji golaž")));
+        shot("dock");
+        // The kiosk rings it. The dock is as red as for any other, and Stop is for the kiosk to do.
+        theKioskHas(kioskTimer("01KD0000AB1111111111111111", "Pizza", 0, true, ""), kioskTimer("shared:utility/01KD0000AB2222222222222222", "Laundry", 300, false, "Utility room"));
+        assertEquals("the card is red", theme.color("error"), ((GradientDrawable) dock.getBackground()).getColor().getDefaultColor());
+        assertNotNull(find(s.timeIsUp));
+        shot("dock-ringing");
+        int before = count("controlTimer");
+        tap(find(s.stop));
+        settle();
+        assertEquals(before + 1, count("controlTimer"));
+        assertNull(find(s.timeIsUp));
+        assertNotNull("the next one is on another kiosk, and says so", findText(dock, text -> text.equals("Utility room · Laundry")));
+    }
+
+    /** What KS tells its plugins of its timers. */
+    @SafeVarargs
+    private final void theKioskHas(Map<String, Object>... timers) {
+        Map<String, Object> state = new HashMap<>();
+        state.put("canStart", true);
+        state.put("now", clock.millis());
+        state.put("timers", Arrays.<Object>asList((Object[]) timers));
+        cook.onEvent("ks.timers.state", state);
+        settle();
+    }
+
+    private Map<String, Object> kioskTimer(String id, String name, int left, boolean rings, String origin) {
+        Map<String, Object> timer = new HashMap<>();
+        timer.put("id", id);
+        timer.put("name", name);
+        timer.put("remaining", left);
+        timer.put("duration", left);
+        timer.put("active", !rings);
+        timer.put("finished", rings);
+        timer.put("origin", origin);
+        timer.put("canEdit", !rings);
+        timer.put("endsAt", rings ? null : clock.millis() + left * 1000L);
+        return timer;
     }
 
     /** After End cooking no recipe is open, so the dock keeps the timer's own name, with its recipe in front. */

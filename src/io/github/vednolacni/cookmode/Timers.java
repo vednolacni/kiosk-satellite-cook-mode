@@ -30,8 +30,12 @@ final class Timers {
          * Its label names only the step, and step 3 of one recipe must not read as step 3 of the next.
          */
         final String from;
+        /** Started at the kiosk and not here: by voice, on its own screens, or on another kiosk that shares it. */
+        final boolean foreign;
+        /** The kiosk rings it: nothing sounds here while it does. */
+        final boolean belled;
 
-        Timer(int id, String label, int total, State state, int left, String recipe, int step, long value, String from) {
+        Timer(int id, String label, int total, State state, int left, String recipe, int step, long value, String from, boolean foreign, boolean belled) {
             this.id = id;
             this.label = label;
             this.total = total;
@@ -41,6 +45,8 @@ final class Timers {
             this.step = step;
             this.value = value;
             this.from = from;
+            this.foreign = foreign;
+            this.belled = belled;
         }
 
         /** The label with the recipe in front when it is another one, for the words that show no recipe of their own. */
@@ -49,8 +55,10 @@ final class Timers {
         }
     }
 
-    /** At most this many timers run at once. A kitchen rarely needs more, and the bar stays readable. */
+    /** At most this many timers run at once. A kitchen rarely needs more, and the bar stays readable. The kiosk's own do not count. */
     static final int MAX = 6;
+    /** How long after its end a timer that the kiosk is to ring may stay quiet. Then it rings here. */
+    static final long BELL_MS = 5_000L;
     /** How far the wall clock must stray from the steady one to count as set. Android itself leaves smaller corrections alone. */
     private static final long CLOCK_SET_MS = 5_000L;
     /** 2026-11-01. No clock that was ever set reads earlier than this plugin, so an end before it was taken on a clock at its floor. */
@@ -59,11 +67,18 @@ final class Timers {
     private static final class Entry {
         final int id;
         final String label;
-        final int total;
+        int total;
         final String recipe;
         /** Only for the eye, so it is not saved: the snapshot has no room for it. Empty when it is not known. */
         final String recipeName;
         final int step;
+        /** Started at the kiosk, whose word goes for all of it, and the other kiosk it runs on, or empty. */
+        boolean foreign;
+        String origin = "";
+        /** While it runs, the kiosk is to ring it. While it rings, the kiosk does. */
+        boolean belled;
+        /** While ringing: silenced here, and still on show. */
+        boolean muted;
         State state = State.RUNNING;
         /** While running, when it rings in epoch milliseconds. */
         long endsAt;
@@ -91,18 +106,27 @@ final class Timers {
     /** A timer was moved onto the steady clock since this was last asked, so what is saved is out of date. */
     private boolean moved;
 
+    /** Whether one more can be started here. */
+    boolean room() {
+        int own = 0;
+        for (Entry entry : entries) if (!entry.foreign) own++;
+        return own < MAX;
+    }
+
     /** Start a timer and return its id, or 0 when MAX timers already exist. */
     int start(String label, int seconds, String recipe, String recipeName, int step, long now) {
-        if (seconds <= 0 || entries.size() >= MAX) return 0;
+        if (seconds <= 0 || !room()) return 0;
         Entry entry = new Entry(nextId++, label, seconds, recipe, recipeName, step);
         entry.endsAt = now + seconds * 1000L;
         entries.add(entry);
         return entry.id;
     }
 
-    /** Bring back a timer from before a restart: running until value, or paused with value milliseconds left. */
+    /**
+     * Bring back a timer from before a restart: running until value, or paused with value milliseconds left. It was there
+     * before, so there is room for it, even when more than MAX came together because the kiosk had lost some of its own.
+     */
     int restore(String label, int total, boolean paused, long value, String recipe, String recipeName, int step) {
-        if (entries.size() >= MAX) return 0;
         Entry entry = new Entry(nextId++, label, total, recipe, recipeName, step);
         if (paused) {
             entry.state = State.PAUSED;
@@ -113,6 +137,69 @@ final class Timers {
         }
         entries.add(entry);
         return entry.id;
+    }
+
+    // The kiosk's timers.
+
+    /** Take in a timer that was started at the kiosk, or on the other kiosk of this name. What the kiosk says of it follows. */
+    int follow(String label, String origin) {
+        Entry entry = new Entry(nextId++, label, 0, "", "", -1);
+        entry.foreign = true;
+        entry.origin = origin;
+        entries.add(entry);
+        return entry.id;
+    }
+
+    /**
+     * What the kiosk says of a timer that it is to ring: it runs until value, or is paused with value milliseconds left.
+     * The length counts only for one that was started there. One of ours keeps the length its step names.
+     */
+    void set(int id, boolean runs, long value, int total) {
+        Entry entry = find(id);
+        if (entry == null) return;
+        entry.state = runs ? State.RUNNING : State.PAUSED;
+        if (runs) entry.endsAt = value;
+        else entry.remaining = value;
+        entry.steadyEnd = -1;
+        entry.restored = false;
+        entry.belled = true;
+        if (entry.foreign) entry.total = total;
+    }
+
+    /** A timer has been in the list under another number, which goes: this one takes its place, with all that became of it. */
+    void replace(int standIn, int id) {
+        Entry from = find(standIn);
+        Entry to = find(id);
+        if (from == null || to == null) return;
+        to.state = from.state;
+        to.endsAt = from.endsAt;
+        to.steadyEnd = from.steadyEnd;
+        to.remaining = from.remaining;
+        to.rangAt = from.rangAt;
+        to.belled = from.belled;
+        to.muted = from.muted;
+        to.restored = false;
+        entries.remove(from);
+    }
+
+    /** The kiosk rings this one now, so nothing sounds here. True when it was not ringing yet. */
+    boolean ring(int id, long now) {
+        Entry entry = find(id);
+        if (entry == null) return false;
+        entry.belled = true;
+        if (entry.state == State.RINGING) return false;
+        entry.state = State.RINGING;
+        entry.rangAt = now;
+        entry.muted = false;
+        return true;
+    }
+
+    /** The kiosk has nothing more to do with this one. From here on it counts and rings here, like any other. */
+    void keep(int id) {
+        Entry entry = find(id);
+        if (entry == null) return;
+        entry.foreign = false;
+        entry.belled = false;
     }
 
     /**
@@ -126,6 +213,11 @@ final class Timers {
         int gone = 0;
         for (int i = entries.size() - 1; i >= 0; i--) {
             Entry entry = entries.get(i);
+            if (entry.state == State.RINGING && entry.rangAt > now) {
+                // The clock was set back since. A restart must not wait for that time to come again.
+                entry.rangAt = now;
+                moved = true;
+            }
             if (entry.state != State.RUNNING) continue;
             long byWall = entry.endsAt - now;
             if (entry.steadyEnd < 0) {
@@ -185,6 +277,7 @@ final class Timers {
             entry.endsAt = now + seconds * 1000L;
             entry.steadyEnd = -1;
             entry.restored = false;
+            entry.belled = false;
             return true;
         }
         if (entry.state == State.PAUSED) {
@@ -214,31 +307,59 @@ final class Timers {
         return count;
     }
 
-    /** Move running timers whose time is up to ringing. Returns the ones that started ringing now. */
+    /**
+     * Move running timers whose time is up to ringing. Returns the ones that started ringing now. One that the kiosk is to
+     * ring gets here only when the kiosk is late, and then it sounds here.
+     */
     List<Timer> due(long now) {
         List<Timer> rang = new ArrayList<>();
         for (Entry entry : entries) {
-            if (entry.state == State.RUNNING && entry.endsAt <= now) {
+            if (entry.state == State.RUNNING && rings(entry) <= now) {
                 entry.state = State.RINGING;
                 entry.rangAt = now;
+                entry.belled = false;
+                entry.muted = false;
                 rang.add(snapshot(entry, now, null));
             }
         }
         return rang;
     }
 
-    /** When the next running timer rings, or -1 when none runs. */
+    /** When the next running timer rings here, or -1 when none runs. */
     long nextDue() {
         long next = -1;
         for (Entry entry : entries) {
-            if (entry.state == State.RUNNING && (next < 0 || entry.endsAt < next)) next = entry.endsAt;
+            if (entry.state == State.RUNNING && (next < 0 || rings(entry) < next)) next = rings(entry);
         }
         return next;
+    }
+
+    private static long rings(Entry entry) {
+        return entry.belled ? entry.endsAt + BELL_MS : entry.endsAt;
     }
 
     boolean ringing() {
         for (Entry entry : entries) if (entry.state == State.RINGING) return true;
         return false;
+    }
+
+    /** Whether one rings that the kiosk does not ring, silenced or not. */
+    boolean ringsHere() {
+        for (Entry entry : entries) if (entry.state == State.RINGING && !entry.belled) return true;
+        return false;
+    }
+
+    /** Whether one of those is not silenced, so that something is to be heard from here. */
+    boolean sounds() {
+        for (Entry entry : entries) if (entry.state == State.RINGING && !entry.belled && !entry.muted) return true;
+        return false;
+    }
+
+    /** Silence the ones that ring here. They stay on show. False when they all were silenced before. */
+    boolean hush() {
+        boolean sounded = sounds();
+        for (Entry entry : entries) if (entry.state == State.RINGING && !entry.belled) entry.muted = true;
+        return sounded;
     }
 
     /** Whether any timer exists: the screen stays on and the timer bar shows while one does. */
@@ -265,6 +386,12 @@ final class Timers {
         return list;
     }
 
+    /** This one as it stands now, or null when it is gone. */
+    Timer get(int id, long now) {
+        Entry entry = find(id);
+        return entry == null ? null : snapshot(entry, now, null);
+    }
+
     void clear() {
         entries.clear();
     }
@@ -288,7 +415,8 @@ final class Timers {
             value = entry.rangAt;
         }
         int left = (int) ((millis + 999) / 1000);
-        String from = current != null && !entry.recipe.equals(current) ? entry.recipeName : "";
-        return new Timer(entry.id, entry.label, entry.total, entry.state, left, entry.recipe, entry.step, value, from);
+        // Another kiosk's says so everywhere: what it times is not in this kitchen.
+        String from = !entry.origin.isEmpty() ? entry.origin : current != null && !entry.recipe.equals(current) ? entry.recipeName : "";
+        return new Timer(entry.id, entry.label, entry.total, entry.state, left, entry.recipe, entry.step, value, from, entry.foreign, entry.belled);
     }
 }

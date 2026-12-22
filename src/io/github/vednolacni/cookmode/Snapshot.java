@@ -33,14 +33,21 @@ final class Snapshot {
         final long value;
         final String recipe;
         final int step;
+        /** The end of the id of the kiosk's timer that rings for it, by which the two find each other again, or empty. */
+        final String bell;
 
         SavedTimer(String label, int total, boolean paused, long value, String recipe, int step) {
+            this(label, total, paused, value, recipe, step, "");
+        }
+
+        SavedTimer(String label, int total, boolean paused, long value, String recipe, int step, String bell) {
             this.label = label;
             this.total = total;
             this.paused = paused;
             this.value = value;
             this.recipe = recipe;
             this.step = step;
+            this.bell = bell;
         }
     }
 
@@ -68,13 +75,16 @@ final class Snapshot {
     /** As text of at most MAX_LENGTH characters. The timers are soonest first, so the last are the first to go. */
     String encode() {
         for (int length : LABEL_LENGTHS) {
-            String text = write(length, timers.size(), true);
+            String text = write(length, timers.size(), true, true);
             if (text.length() <= MAX_LENGTH) return text;
         }
-        // A timer's recipe only keeps its step's timer from starting twice, which costs less than the timer.
+        // A timer's recipe only keeps its step's timer from starting twice, which costs less than the timer. So does the
+        // kiosk's timer that rings for it: without that the two are two after a restart, and both ring.
         int shortest = LABEL_LENGTHS[LABEL_LENGTHS.length - 1];
+        String text = write(shortest, timers.size(), false, true);
+        if (text.length() <= MAX_LENGTH) return text;
         for (int count = timers.size(); count >= 0; count--) {
-            String text = write(shortest, count, false);
+            text = write(shortest, count, false, false);
             if (text.length() <= MAX_LENGTH) return text;
         }
         return "";
@@ -84,7 +94,7 @@ final class Snapshot {
         return id.length() > SHORT_ID || !id.matches("[0-9]*");
     }
 
-    private String write(int labelLength, int timerCount, boolean otherRecipes) {
+    private String write(int labelLength, int timerCount, boolean otherRecipes, boolean bells) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("v", VERSION);
         values.put("d", device);
@@ -111,7 +121,9 @@ final class Snapshot {
                     named = "";
                 }
             }
-            saved.add(Arrays.<Object>asList(label, timer.total, timer.paused ? 1 : 0, timer.value, named, timer.step));
+            List<Object> row = new ArrayList<>(Arrays.<Object>asList(label, timer.total, timer.paused ? 1 : 0, timer.value, named, timer.step));
+            if (bells && !timer.bell.isEmpty()) row.add(timer.bell);
+            saved.add(row);
         }
         if (!ids.isEmpty()) values.put("i", ids);
         values.put("m", saved);
@@ -139,7 +151,7 @@ final class Snapshot {
                     if (named.equals(SAME_RECIPE)) named = recipe;
                 }
                 timers.add(new SavedTimer(Json.text(timer.get(0)), (int) Json.integer(timer.get(1), 0), Json.integer(timer.get(2), 0) == 1,
-                    Json.integer(timer.get(3), 0), named, (int) Json.integer(timer.get(5), -1)));
+                    Json.integer(timer.get(3), 0), named, (int) Json.integer(timer.get(5), -1), timer.size() > 6 ? Json.text(timer.get(6)) : ""));
             }
             return new Snapshot(Json.text(values.get("d")), Json.integer(values.get("t"), 0), recipe, Json.text(values.get("n")), Json.number(values.get("s"), 0),
                 (int) Json.integer(values.get("p"), 0), Json.integer(values.get("b"), 0), timers);

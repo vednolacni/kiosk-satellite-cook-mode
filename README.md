@@ -91,6 +91,7 @@ All of it in more words:
 - **Or every step on one page.** With **Show the steps** set to **All on one page**, the steps stand in a list beside the ingredients. A touch folds a step to its number once it is done, and another opens it again. **Next step** folds the one at hand, which alone has a colored number, and brings the next into view. On a screen too narrow for both, such as a smaller tablet standing up, the list button puts the ingredients in the steps' place, and each step says which of them it takes.
 - **Honest amounts.** The amounts the recipe app knows scale: Tandoor's, also inside the steps, Norish's ingredient list with each step's share of it, and Mealie's ingredient list with the lines each step names. A number simply typed into a step stays as written, so with changed servings the step says for how many servings its words were written.
 - **Timers from the recipe's own words.** "Simmer for 10–15 minutes" shows the duration as a chip in the sentence: tap it and the timer runs. English, Slovenian, German and French durations are read whatever language you choose, and in the first three also numbers in words, such as "an hour and 20 minutes" or "pet minut". A range or a choice of two times runs the shorter one, the first moment to check. Anything unclear, such as a time of day, stays plain text, and so does a limit such as "up to 10 minutes". Several run at once, with pause, plus and minus one minute and an alarm that a touch anywhere stops. They keep running when you leave the recipe or close the panel, when a small card shows them over the dashboard and the screensaver. A black screensaver turns the screen off, so there the card shows only once a timer rings.
+- **One list with the kiosk's timers, if you want it.** Kiosk Satellite has timers of its own, set by voice or shared by another kiosk. With **Use the kiosk's timers** on they show in Cook Mode, a timer started in a recipe is one of them, and the kiosk rings them all. [Timers by voice](https://github.com/vednolacni/kiosk-satellite-cook-mode#guides) under Guides says how to set it up.
 - **Read aloud.** The tablet's own voice, or Home Assistant's through the kiosk's announcements, which is how a kiosk gets a Slovenian voice, with no card over the step. Each step can read itself.
 - **A screen that stays on.** The screensaver holds back while a recipe is up, until nobody has touched the tablet for as long as you choose, so a forgotten recipe does not keep it on all night.
 - **Hands-free.** Next step, Previous step, Read step, Start the step's timer, One more minute and Stop the alarm are plugin actions for claps, corner taps and Show fingers. A ringing timer takes the first such command and only goes quiet, so a false clap cannot wipe what ended. The next one clears it. One more minute is the exception: it starts the timer again for a minute.
@@ -280,6 +281,7 @@ Opening one recipe can also say it is private and not shared with the token's us
 | | Test the timer sound | Rings for a few seconds and reports the volume, so a silent alarm shows before dinner. |
 | | Corner of the timer card | Where the small card sits while the panel is closed. |
 | | Timer card over everything | Also over the screensaver, except a black one until a timer rings, and over Quick Controls and the kiosk's camera views. |
+| | Use the kiosk's timers | Off by default. One list with Kiosk Satellite's own timers, which the kiosk rings. The guide to timers by voice below says how to set it up. |
 | Read aloud | Voice | Off, Tablet voice or Home Assistant. |
 | | ESPHome node of this kiosk | Only if reading fails. The guide to reading aloud below says what it is. |
 | | Read each step by itself | Otherwise only when asked. |
@@ -327,6 +329,34 @@ So an automation can dim the kitchen light when a timer rings, or show today's m
 </details>
 
 <details>
+<summary><b>Timers by voice</b>: one list with the kiosk's own timers</summary>
+
+Kiosk Satellite has timers of its own. They are set by voice or in its **Timers** view, and another kiosk can share its timers too. With **Use the kiosk's timers** on, those and Cook Mode's are one list:
+
+- A timer started in a recipe is also started at the kiosk, under its step's name. So "add 2 minutes to my timer" finds it, and so does "cancel my 20 minute timer".
+- A timer set by voice shows in Cook Mode with the others. So does one that another kiosk shares, with that kiosk's name.
+- The kiosk rings them all. Pause, plus, minus and **Stop** work from either side.
+
+**To set it up:**
+
+1. On the kiosk, turn on Voice Satellite. Home Assistant holds the kiosk's timers, so without it Cook Mode goes on with its own.
+2. Under **Settings > Timers** on the kiosk, set **Show timers as** to **Audio only**. Otherwise the kiosk's full screen view covers the recipe when a timer starts, nears its end and ends.
+3. In Cook Mode's settings, turn on **Use the kiosk's timers**, under **Timers**.
+4. Start a timer of a minute and let it ring. The sound is now the kiosk's, with **Timer sound** and **Timer sound volume** under **Settings > Timers > When a timer ends**. With **Mute timer alerts** on nothing is heard, and Cook Mode cannot tell.
+
+**When the kiosk does not ring,** Cook Mode does, a few seconds later and with its own sound. It counts every timer by itself, so dinner does not depend on Home Assistant: not when that is away, when it restarts and forgets its timers, or when the kiosk's timers are turned off. In rare cases both ring.
+
+**What else changes:**
+
+- The first **Stop the alarm** from a clap or a gesture ends the kiosk's ring at once. The timer stays on show in Cook Mode until the second one.
+- The trigger **A timer ended** and the timers' sensors count every timer the kiosk shows, not only the ones from a recipe.
+- For ten minutes after the kiosk was without Home Assistant, however briefly, cancel an older timer in Cook Mode and not by voice. Cook Mode cannot tell then whether someone cancelled it or Home Assistant forgot it, so it keeps the timer and rings.
+- Reloading the kiosk's ESPHome device in Home Assistant cancels its timers, and with them the ones in Cook Mode.
+- Turned off again, the setting leaves in Cook Mode what was started there, and the rest at the kiosk.
+
+</details>
+
+<details>
 <summary><b>Reading aloud</b>: the tablet's voice or Home Assistant's</summary>
 
 The **Voice** that reads a step is the tablet's or Home Assistant's.
@@ -358,7 +388,7 @@ The **Install in Kiosk Satellite** button does the same in your kiosk's remote a
 
 ## Where data goes
 
-Cook Mode talks to your own recipe server, with your token or key, and loads the pictures from wherever your recipe app keeps them. Home Assistant gets the words of a step only if you choose its voice, and the recipe, the step and the timers only if you turn ESPHome entities on. Nothing goes anywhere else, and there is no telemetry.
+Cook Mode talks to your own recipe server, with your token or key, and loads the pictures from wherever your recipe app keeps them. Home Assistant gets the words of a step only if you choose its voice, the recipe and the step only if you turn ESPHome entities on, and the timers only with those or with **Use the kiosk's timers**. Nothing goes anywhere else, and there is no telemetry.
 
 <details>
 <summary><b>What goes where, exactly</b></summary>
@@ -368,6 +398,7 @@ Cook Mode talks to your own recipe server, with your token or key, and loads the
 - **Pictures.** They load from wherever the app says they are, which can be S3 storage if you set that up in Tandoor. Each is fetched once and kept in a folder of Kiosk Satellite's cache on the tablet, at most 48 MB unless the pictures the panel shows take more, which Android may empty. Tandoor's signed S3 links change with every answer, so those are fetched each time and not kept. One the server says does not exist is not asked for again for a quarter of an hour, and one the tablet cannot show, such as AVIF before Android 12 or one over 8 MB, not until the plugin starts again. Tandoor's media is public, so the token is not sent with them. Norish's pictures need the key, so it goes with the pictures on your Norish server, under its base path, and with no others. While Norish has asked the plugin to wait, the pictures the tablet does not have yet wait too. Mealie's pictures are public, so the token is not sent with them. A replaced picture in Mealie keeps its address, so the plugin names each one by the key Mealie gives it, after a `#` that never reaches the server, and fetches a new picture once more. The photos in a Mealie step are files of a recipe on your Mealie server, and only those are fetched, whatever address the step's words give for them: a picture a step links from anywhere else is neither fetched nor shown. They are named by when the recipe was last saved, after the same `#`, so they are fetched again after the recipe changes.
 - **Home Assistant.** Only with the Home Assistant voice: the text of a step or the ingredient list goes through Kiosk Satellite's own connection to the kiosk's announce action, and on to whichever text-to-speech engine you chose, which may be a cloud service. The plugin never sees your Home Assistant token.
 - **ESPHome entities.** With them on, the recipe, the step, the timers and today's meals go to Home Assistant.
+- **The kiosk's timers.** With **Use the kiosk's timers** on, the name and length of each timer started here, such as "Step 3 · 20 minutes", go to Home Assistant, which holds the kiosk's timers, and to the kiosks that this one shares its timers with.
 - **Cards on a native dashboard.** What the cards show goes to Kiosk Satellite on the same tablet: the meals of the days ahead, the recipe and step being cooked and the timers. Kiosk Satellite keeps it only while the plugin runs. A meal's picture is loaded by Kiosk Satellite itself, from the address the recipe app gave, with no token or key sent along. An address that needs the key, as Norish's do, is never given to a card.
 - **The tablet.** With the tablet voice, Android's text-to-speech engine reads the step. Which engine that is, and what it does with the text, is up to the tablet. The **Saved session** setting holds the recipe's id and name, the servings, the step and the timers, in Kiosk Satellite's settings. It never holds the token. It is stored as a secret, so Fleet Management leaves it out unless a profile includes **Plugin secrets**. With Plugin secrets the leader's value replaces each follower's, so a follower's session does not survive a restart and every step syncs the fleet: keep Cook Mode out of such a profile, or turn Plugin secrets off in it and type the token on each kiosk.
 - Nothing is sent anywhere else, and there is no telemetry.
@@ -408,7 +439,7 @@ Without a local Android SDK, push to `main` or run **Build** by hand on your bra
 
 ## Credits
 
-Built for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite), the kiosk app by [@jxlarrea](https://github.com/jxlarrea), whose plugin SDK, overlays and theme give Cook Mode a native look. It started from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). French, and the reading of times in French recipes, are by [@amiel-35](https://github.com/amiel-35).
+Built for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite), the kiosk app by [@jxlarrea](https://github.com/jxlarrea), whose plugin SDK, overlays and theme give Cook Mode a native look. It started from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). French, and the reading of times in French recipes, are by [@amiel-35](https://github.com/amiel-35), who also had the idea of one list with the kiosk's timers and wrote its first version.
 
 The cooking view takes ideas from [Norish](https://norish.dev/), but no code. `NorishSource` is written from Norish's API docs and its source, read only to learn how its API answers, and no Norish code is in the plugin. `MealieSource` is written from Mealie's OpenAPI description and documentation, and no Mealie code is in the plugin either.
 

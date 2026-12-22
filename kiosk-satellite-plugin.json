@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "cook-mode",
   "name": "Cook Mode",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "apiVersion": 1,
   "minAndroidSdk": 26,
   "minAppVersion": "2026.12.29",
@@ -262,6 +262,14 @@
       "default": true,
       "group": "Timers",
       "description": "Also over the screensaver, except a black one until a timer rings, and over Quick Controls and the kiosk's camera views. Off, it sits with the dashboard."
+    },
+    {
+      "key": "kioskTimers",
+      "type": "boolean",
+      "title": "Use the kiosk's timers",
+      "default": false,
+      "group": "Timers",
+      "description": "Timers started here are then also Kiosk Satellite's own, which rings them with its own sound, and the ones set by voice show here. Needs Voice Satellite. Cook Mode still rings when the kiosk does not. In the kiosk's Settings > Timers choose Show timers as > Audio only, or its full screen view covers the recipe."
     },
     {
       "key": "readAloud",

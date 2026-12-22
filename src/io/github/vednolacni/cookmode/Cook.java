@@ -139,6 +139,7 @@ final class Cook implements Ui.Actions {
     private final Sources sources;
     private final Awake awake;
     private final Timers timers = new Timers();
+    private final KioskTimers kiosk;
     private final Runnable dueTask = this::due;
     private final Runnable planTask = this::planTick;
     private final Runnable midnightTask = this::midnight;
@@ -240,8 +241,6 @@ final class Cook implements Ui.Actions {
     private long lastCommand;
     private String lastCommandName = "";
     private boolean alarmOn;
-    /** A gesture or the stop word silenced the alarm, and the ringing timer is still on show. */
-    private boolean alarmMuted;
     /** A timer has just started ringing. It gets its full time of sound, even if an earlier one's has given up. */
     private boolean restartSound;
     /** What a yes to the question on show would do, or null when nothing is asked. */
@@ -298,6 +297,7 @@ final class Cook implements Ui.Actions {
         this.net = net;
         this.sources = sources;
         awake = new Awake(this, clock, ui);
+        kiosk = new KioskTimers(this, clock, ui, timers, this::followClock, this::timersChanged, this::rang);
     }
 
     // Lifecycle.
@@ -305,6 +305,7 @@ final class Cook implements Ui.Actions {
     synchronized void start(PluginHost host, Map<String, Object> values) {
         this.host = host;
         awake.start(host);
+        kiosk.start(host);
         lastTouch = clock.millis();
         publishCatalog();
         configure(values);
@@ -370,9 +371,13 @@ final class Cook implements Ui.Actions {
         long now = clock.millis();
         int missed = 0;
         for (Snapshot.SavedTimer timer : saved.timers) {
-            if (!timer.paused && now - timer.value > LATE_RING_MS) missed++;
+            if (!timer.paused && now - timer.value > LATE_RING_MS) {
+                missed++;
+                continue;
+            }
             // Only the recipe being cooked has its name saved, so only its timers get it back.
-            else timers.restore(timer.label, timer.total, timer.paused, timer.value, timer.recipe, !timer.recipe.isEmpty() && timer.recipe.equals(saved.recipe) ? saved.name : "", timer.step);
+            int id = timers.restore(timer.label, timer.total, timer.paused, timer.value, timer.recipe, !timer.recipe.isEmpty() && timer.recipe.equals(saved.recipe) ? saved.name : "", timer.step);
+            if (id > 0) kiosk.restored(id, timer.bell);
         }
         // KS may have answered late. A recipe opened in the meantime is the one that counts now.
         boolean taken = recipe != null || recipeLoading || !recipeId.isEmpty();
@@ -444,13 +449,15 @@ final class Cook implements Ui.Actions {
     }
 
     private String snapshot(long at) {
-        List<Timers.Timer> list = timers.list(clock.millis());
+        List<Snapshot.SavedTimer> saved = new ArrayList<>();
+        for (Timers.Timer timer : timers.list(clock.millis())) {
+            // The kiosk has its own after a restart too, and tells them again.
+            if (!timer.foreign) saved.add(new Snapshot.SavedTimer(timer.label, timer.total, timer.state == Timers.State.PAUSED, timer.value, timer.recipe, timer.step, kiosk.tail(timer.id)));
+        }
         boolean session = cooking && recipe != null;
         // A session waiting for its recipe, or set aside for another, has not ended.
         Snapshot waiting = resume != null ? resume : waitingAside;
-        if (list.isEmpty() && !session && waiting == null && stash == null) return "";
-        List<Snapshot.SavedTimer> saved = new ArrayList<>();
-        for (Timers.Timer timer : list) saved.add(new Snapshot.SavedTimer(timer.label, timer.total, timer.state == Timers.State.PAUSED, timer.value, timer.recipe, timer.step));
+        if (saved.isEmpty() && !session && waiting == null && stash == null) return "";
         if (waiting != null) return new Snapshot(deviceName, at, waiting.recipe, waiting.name, waiting.servings, waiting.page, waiting.started, saved).encode();
         if (stash != null) return new Snapshot(deviceName, at, stash.id, stash.recipe.name, stash.servings, stash.pageIndex, stash.started, saved).encode();
         return new Snapshot(deviceName, at, session ? recipeId : "", session ? recipeName : "", servings, pageIndex, sessionStart, saved).encode();
@@ -506,6 +513,12 @@ final class Cook implements Ui.Actions {
             if (previous.allSteps != settings.allSteps) settleFolds();
             if (previous.splitSteps != settings.splitSteps) repage();
         }
+        if (previous != null && previous.kioskTimers && !settings.kioskTimers) {
+            kiosk.use(false, strings);
+            timersChanged();
+        } else {
+            kiosk.use(settings.kioskTimers, strings);
+        }
         report();
         updateAwake();
         updateDock();
@@ -525,6 +538,7 @@ final class Cook implements Ui.Actions {
         ui.cancel(cardsTask);
         ui.cancel(openTask);
         awake.stop();
+        kiosk.stop();
         if (source != null) source.cancel();
         if (probe != null) probe.cancel();
         ui.shutdown();
@@ -602,8 +616,13 @@ final class Cook implements Ui.Actions {
             if (active && shown && page == Model.Page.HOME && settings.closeOnScreensaver) close();
         } else if ("ks.screensaver.countdown".equals(event)) {
             awake.countdown(payload.get("due"));
+        } else if (KioskTimers.STATE_EVENT.equals(event)) {
+            kiosk.told(payload);
+        } else if (KioskTimers.WATCH_EVENT.equals(event)) {
+            kiosk.homeAssistant(payload.get("type"));
         } else if ("ks.stopword.detected".equals(event)) {
-            if (timers.ringing()) silenceAlarm();
+            // The ones the kiosk rings it stops by itself, and then says that they are gone.
+            hush();
             quiet();
         } else if ("ks.dashboard.cards".equals(event)) {
             Object count = payload.get("shown");
@@ -802,7 +821,7 @@ final class Cook implements Ui.Actions {
         int id = dismiss && arguments.size() == 2 ? timerNumber(arguments.get(1)) : -1;
         if (id >= 0) {
             // A touch that comes twice finds nothing ringing under that number the second time.
-            if (rings(id) && timers.cancel(id)) timersChanged();
+            if (rings(id)) cancelTimer(id);
             return;
         }
         if (!firstTime("stopAlarm")) return;
@@ -823,7 +842,7 @@ final class Cook implements Ui.Actions {
         }
         // A touch that comes twice finds the timer running the second time, and leaves it.
         followClock();
-        if (rings(id) && timers.add(id, 60, clock.millis())) timersChanged();
+        if (rings(id) && addTime(id, 60)) timersChanged();
     }
 
     /** The number of the timer a link names, 0 for a number no timer has, or -1 for what is no number at all. */
@@ -1900,10 +1919,13 @@ final class Cook implements Ui.Actions {
     /** A timer of the page with this number, or of none below zero. */
     private void startTimer(int at, String label, int seconds) {
         String name = recipeId.isEmpty() ? "" : recipe != null ? recipe.name : recipeName;
-        int id = timers.start(at < 0 ? label : strings.stepWord + " " + (at + 1) + " · " + label, seconds, recipeId, name, origin(at), clock.millis());
+        String named = at < 0 ? label : strings.stepWord + " " + (at + 1) + " · " + label;
+        int id = timers.start(named, seconds, recipeId, name, origin(at), clock.millis());
         if (id == 0) {
             banner = strings.tooManyTimers;
             bannerOwner = Trouble.TIMERS;
+        } else {
+            kiosk.started(id, named, seconds);
         }
         timersChanged();
     }
@@ -1953,13 +1975,21 @@ final class Cook implements Ui.Actions {
      * remove the only trace of what ended. A second one, or a touch, takes it away.
      */
     private void silenceAlarm() {
-        if (!timers.ringing()) return;
-        if (alarmMuted) {
-            stopAlarm();
-            return;
-        }
-        alarmMuted = true;
-        updateSound();
+        // The kiosk's ring ends with its timer. Here that one stays on show, silenced like the others.
+        stopKiosk();
+        hush();
+    }
+
+    /** Silence what rings here, or take it away when that is silent already. */
+    private void hush() {
+        if (!timers.ringsHere()) return;
+        if (timers.hush()) timersChanged();
+        else stopAlarm();
+    }
+
+    /** Stop what the kiosk rings. */
+    private void stopKiosk() {
+        for (Timers.Timer timer : timers.list(clock.millis())) if (timer.state == Timers.State.RINGING) kiosk.release(timer.id);
     }
 
     /** One more minute: for the timers that ring, or else on the one that rings next. */
@@ -1969,37 +1999,53 @@ final class Cook implements Ui.Actions {
         boolean ringing = timers.ringing();
         for (Timers.Timer timer : timers.list(now)) {
             if (ringing && timer.state == Timers.State.RINGING) {
-                timers.add(timer.id, 60, now);
+                addTime(timer.id, 60);
             } else if (!ringing && timer.state == Timers.State.RUNNING) {
-                timers.add(timer.id, 60, now);
+                addTime(timer.id, 60);
                 break;
             }
         }
         timersChanged();
     }
 
+    /** More or less time for this timer, also at the kiosk. */
+    private boolean addTime(int id, int seconds) {
+        boolean rang = rings(id);
+        if (!timers.add(id, seconds, clock.millis())) return false;
+        if (rang) kiosk.again(id);
+        else kiosk.changed(id);
+        return true;
+    }
+
     @Override public synchronized void pauseTimer(int id) {
         if (host == null) return;
         followClock();
-        if (timers.pause(id, clock.millis())) timersChanged();
+        if (!timers.pause(id, clock.millis())) return;
+        kiosk.changed(id);
+        timersChanged();
     }
 
     @Override public synchronized void resumeTimer(int id) {
-        if (host != null && timers.resume(id, clock.millis())) timersChanged();
+        if (host == null || !timers.resume(id, clock.millis())) return;
+        kiosk.changed(id);
+        timersChanged();
     }
 
     @Override public synchronized void addToTimer(int id, int seconds) {
         if (host == null) return;
         followClock();
-        if (timers.add(id, seconds, clock.millis())) timersChanged();
+        if (addTime(id, seconds)) timersChanged();
     }
 
     @Override public synchronized void cancelTimer(int id) {
-        if (host != null && timers.cancel(id)) timersChanged();
+        if (host == null || !timers.cancel(id)) return;
+        kiosk.release(id);
+        timersChanged();
     }
 
     @Override public synchronized void stopAlarm() {
         if (host == null) return;
+        stopKiosk();
         timers.dismissRinging();
         timersChanged();
     }
@@ -2025,7 +2071,7 @@ final class Cook implements Ui.Actions {
     /** A timer started, moved, stopped or rang. */
     private void timersChanged() {
         postDue();
-        if (bannerOwner == Trouble.TIMERS && timers.list(clock.millis()).size() < Timers.MAX) clearBanner();
+        if (bannerOwner == Trouble.TIMERS && timers.room()) clearBanner();
         updateSound();
         updateAwake();
         updateDock();
@@ -2035,9 +2081,7 @@ final class Cook implements Ui.Actions {
     }
 
     private void updateSound() {
-        boolean ringing = timers.ringing();
-        if (!ringing) alarmMuted = false;
-        boolean sound = ringing && !alarmMuted && settings.tone != Settings.Tone.SILENT;
+        boolean sound = timers.sounds() && settings.tone != Settings.Tone.SILENT;
         if (sound != alarmOn || (sound && restartSound)) {
             alarmOn = sound;
             ui.alarm(sound);
@@ -2058,24 +2102,24 @@ final class Cook implements Ui.Actions {
             if (host == null) return;
             try {
                 followClock();
-                List<Timers.Timer> rang = timers.due(clock.millis());
-                if (rang.isEmpty()) {
-                    postDue();
-                    return;
-                }
-                alarmMuted = false;
-                restartSound = true;
-                // A new reason to look, so the wait before the screen may sleep starts over.
-                lastTouch = clock.millis();
-                idleExpired = false;
-                // The screen must show it. Holding also wakes a sleeping screen.
-                guardCommand("stopScreensaver");
-                fire("timerDone");
-                timersChanged();
+                if (timers.due(clock.millis()).isEmpty()) postDue();
+                else rang();
             } catch (RuntimeException sessionEnded) {
                 // KS revokes the host just before stop, and an exception here would end the app.
             }
         }
+    }
+
+    /** A timer has begun to ring, here or at the kiosk. */
+    private void rang() {
+        restartSound = true;
+        // A new reason to look, so the wait before the screen may sleep starts over.
+        lastTouch = clock.millis();
+        idleExpired = false;
+        // The screen must show it. Holding also wakes a sleeping screen.
+        guardCommand("stopScreensaver");
+        fire("timerDone");
+        timersChanged();
     }
 
     // The screen hold.

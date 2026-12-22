@@ -24,6 +24,7 @@ Each row is something cooks run into at the stove, and how the plugin answers it
 | Not forget an ingredient | Tick-off circles, with the step's own ingredients under it and the whole list beside it |
 | Timers without typing | Durations in the text are chips to tap, plus presets |
 | Several things at once | Up to six timers, named by their step, with pause and plus or minus a minute |
+| Timers by voice | With a setting on, one list with the kiosk's own timers, and the kiosk rings them. The ones here still count and ring by themselves when it does not |
 | Hear the timer | The alarm tone or beeps, on the alarm or media stream, a test button, a warning when the volume is at zero, and each new ring gets its full time of sound |
 | A false clap | A step, read or stop command only silences a ringing timer. It stays on show until a second command or a touch. One more minute starts it again for a minute, and it rings again after that |
 | A little longer | "+1 min" on the alarm, and as a command |
@@ -52,9 +53,10 @@ Worth adding later is in [What comes next](#what-comes-next).
         |              |                 |
         v              v                 v
    Timers, Awake,   Ui: AndroidUi,    RecipeSource:
-   Pages, StepText  CookView, screens TandoorSource,
-                                      NorishSource,
-                                      MealieSource
+   KioskTimers,     CookView, screens TandoorSource,
+   Pages, StepText                    NorishSource,
+                                      MealieSource,
+                                      AnyListSource
 ```
 
 - **`Cook`** owns all state. Every way in holds its lock, and nothing holds it across a network call. Answers carry a generation number, so a late answer to an old question is dropped.
@@ -63,7 +65,8 @@ Worth adding later is in [What comes next](#what-comes-next).
 - **`StepScreen` and `MethodScreen`** are the two ways to cook: a step with the screen to itself, and every step on one page. What must not differ is shared: `CookingFrame` has the recipe, the progress and the tools around the steps, and `StepWords` their words with the timers in them. On a screen that stands up and is narrower than 500 dp, as a phone's, Next stands under the tools in both.
 - **Folded steps** are kept by `Cook`, and the page at hand follows from them: the first one not folded, or the last when they all are. So a step done ahead of its turn moves nothing, and the sensors, the cards, reading aloud and the commands go by the same page in both layouts. Next folds the page at hand, and Back opens the one before it. The folds are not in the snapshot, which has no room for them: after a restart, as after a change of the setting, every page before the one at hand is folded. A row hands the controller its step and not a number, so a touch that was on its way while the steps were split otherwise lands on none of the new ones. A timer started in the list belongs to the step it stands in, and one from the sheet to none, since it can be for any of them. What it keeps is the recipe's own step and the part of it, not the page's number, which changes when long steps are split or put together.
 - **`RecipeSource`** is the only thing that knows a recipe app. Everything past it uses `Recipe`, `Planned` and `Summary`. A recipe's ingredients sit in its steps, as Tandoor keeps them, or in a list of its own, as Norish and Mealie do, whose steps then hold their share of its lines. `Strings` names the chosen app in what the views say.
-- **`Snapshot`** is what a restart must not lose, in one setting of at most 512 characters. Labels shorten, then the timers' recipes go, which only keep a step's timer from starting twice, and then the furthest timers. Tandoor's ids are numbers and sit in each timer. Longer ones, such as the 36 characters of Norish's and Mealie's, are written once, so six timers fit. It names its device, because fleet sync can copy it to another kiosk. It is a `secret` setting, because a plain one would count as a change to a synced plugin at every step. That holds unless a profile includes Plugin secrets, where the leader's value also replaces a follower's. It is written again every half hour, or 65 minutes with Norish 0.25, while a recipe is being cooked, so its time says when the kiosk was last up, not when a step last changed.
+- **`Snapshot`** is what a restart must not lose, in one setting of at most 512 characters. Labels shorten, then the timers' recipes go, which only keep a step's timer from starting twice, and then what the kiosk's timers are known by, together with the furthest timers. Tandoor's ids are numbers and sit in each timer. Longer ones, such as the 36 characters of Norish's and Mealie's, are written once, so six timers fit. It names its device, because fleet sync can copy it to another kiosk. It is a `secret` setting, because a plain one would count as a change to a synced plugin at every step. That holds unless a profile includes Plugin secrets, where the leader's value also replaces a follower's. It is written again every half hour, or 65 minutes with Norish 0.25, while a recipe is being cooked, so its time says when the kiosk was last up, not when a step last changed.
+- **`KioskTimers`** keeps the timers here and the kiosk's own as one, with **Use the kiosk's timers** on. [The kiosk's timers](#the-kiosks-timers) has its rules.
 - **The kiosk view** is a second `CookView`, which Kiosk Satellite builds in its own full-screen view for Compass, Quick Controls, gestures and `ks://view` links. Both views show the controller's one model, so a step taken in one is the step in the other. `Cook` counts the panel as on screen while either shows or is on its way, and the header, its tabs and its Timers come from the same model through `Ui.viewHeader`. In the view the pages leave out their close button, since KS's header has one, and the header's back goes where the page's own back goes.
 - Everything except the views runs on a plain JVM, so most tests need no device. `tools/test.py` still needs an installed Android platform to compile against. The views have their own tests under Robolectric.
 
@@ -97,7 +100,8 @@ Worth adding later is in [What comes next](#what-comes-next).
 | A kiosk may have no keyboard, and one resizes the overlay | The search draws its own keys |
 | A `Context` exists only in `OverlayFactory.create` | Beeps need none, and the alarm tone and the tablet voice use the one the first view brought |
 | `assist_satellite.announce` shows a card, and the kiosk's action can leave it out | Home Assistant's voice goes through `esphome.<node>_announce` with `audio_only` |
-| The SDK has no timers, sound or speech | The plugin has its own |
+| KS has had timers for plugins since 2026.12.11, but only with Voice Satellite on, and it is Home Assistant that holds them, in memory | The timers here count and ring by themselves. A setting makes the kiosk's their bell |
+| The SDK has no sound or speech | The plugin has its own |
 
 ### The look
 
@@ -142,12 +146,31 @@ Swiped away in Compass, the view is hidden and the dock comes back with what is 
 
 With nobody touching the tablet for **Let the screen rest after**, the hold ends, also for a ringing timer, whose sound has stopped long before. A new ring starts that wait over, and the next touch or action holds again.
 
+### The kiosk's timers
+
+With **Use the kiosk's timers** on, a timer started here is also started at the kiosk, every timer the kiosk shows is in the list, and the kiosk rings. Two alarms are a nuisance and none is a burnt dinner, so where it is not clear what became of the kiosk's timer, the one here goes on.
+
+- **The one here is no picture of the kiosk's.** It runs from the tap on and keeps its own end. If the kiosk has not rung five seconds after that end, it rings here. One that rings here does until someone stops it here.
+- **Finding the kiosk's.** `startTimer` does not say which timer it started. It is the first one with an id not seen before, of the same name and length, within a minute. A refusal that says for sure that none comes ends the wait, and KS's time limit does not: a slow Home Assistant still starts it. If the one here is over by then, the kiosk's is cancelled as soon as it shows up.
+- **What changes here goes there, one change at a time.** `setTimerRemaining` makes KS send Home Assistant the difference to what KS last heard, so a second one on the heels of the first adds up. The next waits for the first to come back, and after three tries the kiosk's timer is given up and cancelled. While Home Assistant is away a change would be lost without a word, so it waits.
+- **What changes there comes here,** unless something was changed here that has not arrived there yet, or that can still arrive late.
+- **One that goes there goes here,** since someone cancelled it or stopped its ring, unless Home Assistant may have lost it: it is away, it came back less than ten minutes ago and has not shown the timer since, or the kiosk's timers are off. KS drops lost timers just like cancelled ones, some up to nine minutes after a restart. Then the one here goes on, and is joined to the kiosk's again if that comes back.
+- **Knowing that Home Assistant went.** KS tells a plugin only through a subscription of its own, so there is one, to an event that is open to every user and hardly ever comes, for as long as the kiosk has a timer of its own.
+- **One stop stops them all.** With one ring KS ends every other of the same kiosk. When only one is ended here, the others ring on here.
+- **Over a restart** the snapshot has the last eight characters of the id, which are random there, with a plus when the kiosk's was still to follow. KS has its timers back only after it has compared them with Home Assistant's, so until then the one here waits for it.
+- **The tablet's clock** can be set, so all waits go by the steady clock, and of what KS says the time left counts, not the end.
+- **Another kiosk's timers,** which it shares, can be changed and stopped here, but that kiosk has the last word.
+
+What it cannot know: whether the kiosk's ring is to be heard, since **Mute timer alerts** is not told to plugins, and that Home Assistant forgot the kiosk's timers because its ESPHome entry there was loaded again. That looks like a cancel.
+
+`KioskTimersTest` has a stand-in for KS and Home Assistant that loses, delays and repeats what the real ones do, and spends eight hundred random afternoons with it at every build. `-Dkiosk.runs` and `-Dkiosk.seed` make it more, or a certain one again.
+
 ### Commands
 
 A command comes from a gesture, a clap, a key or Home Assistant, none of which the cook can see land. So:
 
 1. The same command within 700 ms is an echo and is dropped.
-2. While a timer rings, a step, read or stop command only silences it. Another one clears it. A touch on the alarm clears it at once. One more minute starts it again for a minute. The panel commands, Cook today's meal and End cooking do what they say and leave the ring alone.
+2. While a timer rings, a step, read or stop command only silences it. Another one clears it. A touch on the alarm clears it at once. One more minute starts it again for a minute. The panel commands, Cook today's meal and End cooking do what they say and leave the ring alone. A ring of the kiosk cannot be silenced, only ended, so there the first command ends it, and the timer stays on show here, silent, for the second. The stop word KS follows by itself, and tells the plugin that its timer is gone.
 3. With the panel closed or under a screensaver, a step command only brings it into view, so nothing moves unseen. Toggle shows it there too, rather than closing what nobody sees.
 4. Next means the obvious thing for the page: today's meal, start cooking, or the next step.
 
@@ -256,6 +279,7 @@ Roughly in order of how much they would help.
    - the page with every step: scrolling it on a weak panel, with photos in the steps, and whether a finger that means to scroll folds a step
    - a three-hour soak for memory
    - the kiosk view: what KS's header takes, with tabs and without, on a 480 dp tall screen and upright, a swipe at the edges of the step's words and of the recipes, the timers' strip under Compass, and whether a Quick Controls tile or a link opens it on top
+   - the kiosk's timers: how soon after a tap the kiosk has the timer, whether both ever ring, which volume the ring has, and what KS's own screens do meanwhile with each choice of **Show timers as**
    - the actions, a card's tap and the dock with the view in Compass: how long the view takes to come, against the five seconds after which the window does, and what **Return to center** leaves on the screen while a recipe is being cooked
 2. **Two recipes at once.** Opening another recipe asks first and then forgets the first one's place, though its timers run on and name their own recipe on the strip, in the sheet and in the dock. That name is not saved, as the snapshot has no room for it, so after a restart only the timers of the recipe being cooked have it. A main and a side dish deserve a list of recipes in progress.
 3. **A question before the screen rests.** "Still cooking?" a minute before the idle limit, so the screensaver does not surprise anyone.
@@ -267,5 +291,4 @@ Roughly in order of how much they would help.
 9. **A shopping list** from a recipe or the week's plan, to the app's own list and Home Assistant's `todo`.
 10. **Pictures in Tandoor's and Norish's steps.** Mealie's show with the step. Tandoor and Norish steps can carry their own, for which `Recipe.Step.pictures` is the place. A photo that never comes, such as one over 8 MB, leaves its grey sign in the photo's whole room, since `Images` does not say that it gave up. Where a step's words are longer than their room, a drag up or down over the photo does nothing: `Swipes` leaves such drags to the words wherever the finger began, so a hand that means to scroll never turns the page. Left and right turn it, and whether the drag should scroll the words from there is for a real tablet to say.
 11. **Sub-recipes** as their own section, instead of only their ingredients. Norish links another recipe from a step's words, and a Mealie line can stand for another recipe.
-12. **Timers through Kiosk Satellite**, if it ever exposes them, so voice timers and these share one list.
-13. **Requests upstream:** a session-scoped screensaver hold for plugins, an event when a link page closes, documented keyboard behavior in overlays, and a sound and speech API, so the plugin need not bring its own.
+12. **Requests upstream:** a session-scoped screensaver hold for plugins, an event when a link page closes, documented keyboard behavior in overlays, and a sound and speech API, so the plugin need not bring its own.

@@ -56,6 +56,8 @@ final class Settings {
     final Tone tone;
     final boolean mediaStream;
     final int ringMinutes;
+    /** Every timer is one of the kiosk's too, and the kiosk rings it. */
+    final boolean kioskTimers;
     final boolean closeOnScreensaver;
     final boolean splitSteps;
     final boolean swipeSteps;
@@ -122,6 +124,7 @@ final class Settings {
         }
         mediaStream = "Media".equals(values.get("alarmStream"));
         ringMinutes = clamp(number(values.get("ringMinutes"), 3), 1, 10);
+        kioskTimers = Boolean.TRUE.equals(values.get("kioskTimers"));
         closeOnScreensaver = !Boolean.FALSE.equals(values.get("closeOnScreensaver"));
         splitSteps = !Boolean.FALSE.equals(values.get("splitSteps"));
         swipeSteps = !Boolean.FALSE.equals(values.get("swipeSteps"));

@@ -23,7 +23,7 @@ public final class CookTest {
         void minutes(long minutes) { seconds(minutes * 60); }
     }
 
-    static final class Host implements PluginHost {
+    static class Host implements PluginHost {
         final List<String> commands = new ArrayList<>();
         final List<Map<String, Object>> commandArguments = new ArrayList<>();
         final Set<String> subscriptions = new HashSet<>();
@@ -132,6 +132,8 @@ public final class CookTest {
         int cardsRefused;
         private long cardSecond = -2_000;
         private int cardSecondChanges;
+        /** The clock KS counts its seconds on, which nobody can set. */
+        long now() { return clock.millis(); }
         public void publishCardData(String key, Map<String, Object> data) {
             if (cardsThrow != null) {
                 cardsRefused++;
@@ -142,7 +144,7 @@ public final class CookTest {
             int size = cardSize(data, 0);
             for (Map.Entry<String, Map<String, Object>> other : cards.entrySet()) if (!other.getKey().equals(key)) size += cardSize(other.getValue(), 0);
             assert size <= 65_536 : key + " makes " + size;
-            long now = clock.millis();
+            long now = now();
             if (now - cardSecond >= 1_000) {
                 cardSecond = now;
                 cardSecondChanges = 0;
@@ -188,7 +190,7 @@ public final class CookTest {
         }
     }
 
-    static final class FakeUi implements Ui {
+    static class FakeUi implements Ui {
         Model model;
         Ui.Actions actions;
         String dock = "";
