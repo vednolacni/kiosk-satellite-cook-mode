@@ -69,7 +69,7 @@ Make it yours:
 | One list with timers set by voice | Photos in the steps |
 | :---: | :---: |
 | ![The timer sheet with three timers: the one of a step, one for rice that was set by voice, and one for the laundry from the kiosk in the utility room](docs/images/timers-by-voice.png) | ![A step of a pancake recipe: its words with a timer in them, and beside them a photo of the finished stack with berries](docs/images/step-photo.png) |
-| The kiosk's own timers join the ones from a recipe, if you turn it on | With Mealie, a step shows the photos uploaded into it |
+| The kiosk's timers join the recipe's, once you turn it on | With Mealie, a step shows the photos uploaded into it |
 
 Also built in:
 
