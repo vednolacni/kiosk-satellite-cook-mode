@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+The panel in German. [andreasbrett](https://github.com/andreasbrett) wrote it. It has yet to be seen on a tablet: if a word is cut off or reads wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
+
+- **Added** German. Choose **Deutsch** under **Language**. With **Auto**, a tablet set to German now shows the panel in German. The measures in Norish's recipes are in German too, and the search keypad has Ä, Ö, Ü and ß.
+- **Fixed** words that were cut short. In French, "Le temps est écoulé" lost its end over every timer that rang. A timer with a long name now has all of it there, and the longest messages about a failure show to their end, where they say what to do.
+
+The settings page stays in English, as it does for every language.
+
 ## 0.9.0
 
 One list with Kiosk Satellite's own timers, if you turn it on. [amiel-35](https://github.com/amiel-35) had the idea and wrote the first version of it. It has yet to be tried on a tablet: if a timer on yours rings twice, late or not at all, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).

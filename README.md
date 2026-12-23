@@ -76,7 +76,7 @@ Also built in:
 - 📖 **The cook log.** A finished meal can go to Tandoor's cook log, or make today the last made day in Mealie.
 - 💾 **It remembers** the step and the timers, over a closed panel and over a restart.
 - 💡 **The screen stays on** while you cook, and rests once you have left.
-- 🌍 **English, Slovenian, French and German**, and the times in German recipes too. [Add your language](CONTRIBUTING.md#adding-a-language).
+- 🌍 **English, Slovenian, French and German.** [Add your language](CONTRIBUTING.md#adding-a-language).
 
 <details>
 <summary><b>Every feature in detail</b></summary>
@@ -99,7 +99,7 @@ All of it in more words:
 - **Cards for a native dashboard.** The meal plan, the recipe being cooked and the timers are three cards for Kiosk Satellite's native dashboards, with a Kitchen dashboard to start from. A tap on a meal opens its recipe in the panel. In Compass that puts today's meals one swipe away.
 - **A view in Compass.** Cook Mode is also one of Kiosk Satellite's own views, beside Calendar and To-do, with KS's header above it. Put it in the Compass layout, add it to Quick Controls or open it with a gesture or a link. It shows the same recipe as the panel, at the same step. With a place in the layout, whatever opens the panel brings the view instead.
 - **It remembers.** Closing the panel keeps your place. Opening it again returns to the same step, until you end cooking. Closing the last page ends cooking, because the meal is ready. The step also survives a restart of the kiosk, unless it stays off for about 12 hours. The timers survive however long it stays off. A timer that ended less than half an hour ago rings when the kiosk comes back, and the plugin's page mentions an older one.
-- **Four languages.** English, Slovenian, French and German, including Slovenian's four plural forms and the decimal commas of both. [Adding a language](CONTRIBUTING.md#adding-a-language) says how another one comes in.
+- **Four languages.** English, Slovenian, French and German, with Slovenian's four plural forms and a decimal comma in all but English. [Adding a language](CONTRIBUTING.md#adding-a-language) says how another one comes in.
 - **Its own screens.** The panel reads the recipes straight from the server and draws them itself. There is no web page in a frame, and the recipe app is only the place the recipes live.
 
 </details>
@@ -273,7 +273,7 @@ Opening one recipe can also say it is private and not shared with the token's us
 | | Split long steps | Shows each paragraph of a long step as a step of its own. |
 | | Swipe to change steps | Turn off if a splashing hand keeps changing the step. Only for one step at a time, and only in the panel: in Compass a swipe is Compass's. |
 | | Record the meal in Tandoor or Mealie | Ask, Always or Never. Tandoor adds the meal to its cook log, and Never also keeps opened recipes out of its recently viewed list. Mealie makes today the recipe's last made day. Not with Norish, which keeps none. |
-| | Language | Auto, English, Slovenščina or Français. |
+| | Language | Auto, English, Slovenščina, Français or Deutsch. Auto follows the tablet's language. |
 | | Look | Kiosk Satellite, or Warm kitchen for a cream or deep brown ground and a herb green, after Norish's look. The timer card over the dashboard keeps the kiosk's colors. |
 | Timers | Timer sound | Alarm tone, Beeps or Silent. A tablet with no alarm tone beeps. |
 | | Sound stream | Which of the tablet's volumes it follows, Alarm or Media. |
@@ -441,7 +441,7 @@ Without a local Android SDK, push to `main` or run **Build** by hand on your bra
 
 ## Credits
 
-Built for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite), the kiosk app by [@jxlarrea](https://github.com/jxlarrea), whose plugin SDK, overlays and theme give Cook Mode a native look. It started from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). French, and the reading of times in French recipes, are by [@amiel-35](https://github.com/amiel-35), who also had the idea of one list with the kiosk's timers and wrote its first version.
+Built for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite), the kiosk app by [@jxlarrea](https://github.com/jxlarrea), whose plugin SDK, overlays and theme give Cook Mode a native look. It started from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). French, and the reading of times in French recipes, are by [@amiel-35](https://github.com/amiel-35), who also had the idea of one list with the kiosk's timers and wrote its first version. German is by [@andreasbrett](https://github.com/andreasbrett).
 
 The cooking view takes ideas from [Norish](https://norish.dev/), but no code. `NorishSource` is written from Norish's API docs and its source, read only to learn how its API answers, and no Norish code is in the plugin. `MealieSource` is written from Mealie's OpenAPI description and documentation, and no Mealie code is in the plugin either.
 

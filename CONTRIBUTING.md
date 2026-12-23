@@ -116,7 +116,7 @@ Send only what is yours to give.
 
 ## Adding a language
 
-The panel speaks English, Slovenian and French. French is the worked example: [pull request #3](https://github.com/vednolacni/kiosk-satellite-cook-mode/pull/3) added it, and its commits show every place a language touches.
+The panel speaks English, Slovenian, French and German. French is the worked example: [pull request #3](https://github.com/vednolacni/kiosk-satellite-cook-mode/pull/3) added it, and its commits show every place a language touches.
 
 A language covers everything the panel says: the pages, the timers, the messages when the server refuses, the names of Norish's units and the meal slots of Norish and Mealie. Two things stay as they are. The settings page is English, because its words are in the manifest, which has one language. And a recipe reads the way it was written.
 
@@ -143,7 +143,7 @@ Translate as you would say it at the stove, and have someone fluent read it befo
    - Write a method like `french()` and one like `frenchUnits()`. Pin the servings for 0, ½, 1, 1½, 2, 5, 12,5 and 101, the keypad's rows, the setting and the device's code, a date, and a whole sentence or two for each recipe app.
    - The length of a row that `frenchUnits()` checks grows with your columns.
 7. **The README**: the lines that name the languages, under Features, and the Language row of the settings, under Guides.
-8. **Look at it.** The **Views** screenshots are in English and Slovenian, so install the ZIP of a **Build** run on your fork and walk through every page. Words are longer in some languages than a button is wide. `theLogButtonIsWholeInSlovenianOnASmallTablet` in `ViewsTest` shows how to pin one that was cut.
+8. **Look at it.** Words are longer in some languages than a button is wide. Add a test like `cookingInGermanOnASmallTablet` to `ViewsTest`, with your language. It walks through every page on the smallest tablet, fails where one of the panel's own words is cut short, and leaves its pictures among the **Views** screenshots. To see it on a real tablet, install the ZIP of a **Build** run on your fork.
 
 To mend a translation, send the changed words and say what was wrong with the old ones.
 
