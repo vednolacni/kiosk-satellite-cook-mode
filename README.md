@@ -84,12 +84,12 @@ Also built in:
 All of it in more words:
 
 - **Today's meal, one tap away.** The first page shows today's meals from the meal plan, then the next days. A tap lands on exactly that recipe. The **Cook today's meal** action goes there without any tap, from a gesture or from Home Assistant.
-- **No meal plan needed.** Every recipe is on the same page, with the recently opened ones, with Norish the newest or with Mealie the recently made, and a search. The search has its own keys, Č, Š and Ž included, so it works on a kiosk with no Android keyboard. A household that never plans can turn **Show the meal plan** off, and the recipes take the whole page.
+- **No meal plan needed.** Every recipe is on the same page, with a search and the recently opened ones: the newest with Norish and AnyList, the recently made with Mealie. The search has its own keys, so it works on a kiosk with no Android keyboard. They go by the panel's language: with Č, Š and Ž in English and Slovenian, AZERTY in French, and QWERTZ with Ä, Ö, Ü and ß in German. A household that never plans can turn **Show the meal plan** off, and the recipes take the whole page.
 - **Pictures.** Recipes and meals show their photos, loaded at the size they are shown so an old tablet copes. With Mealie a step shows the photos uploaded into it, each one whole: beside the step's words on a tablet lying down, under them on one standing up.
 - **A recipe before you start.** Its photo, times, ingredients to tick off, and servings that rescale every amount, including the amounts inside the steps. Chips warn of what is worth planning around: an overnight rest, a long wait, the oven's temperature.
-- **One big step at a time.** The text grows to fill the screen for a short step and shrinks for a long one, within the size you choose, with the steps around it fading away. Swipe in any direction or press Next. In Compass a swipe is Compass's, so there Next turns the step. Long imported steps split into paragraphs. Each step shows its own ingredients, with Mealie the ones linked to it in the recipe's editor. The list button opens all of them beside the step, to tick off as you go, and they stay open from step to step.
+- **One big step at a time.** The text grows to fill the screen for a short step and shrinks for a long one, within the size you choose, with the steps around it fading away. Swipe in any direction or press Next. In Compass a swipe is Compass's, so there Next turns the step. Long imported steps split into paragraphs. Each step shows its own ingredients, with Mealie the ones linked to it in the recipe's editor, while AnyList links none. The list button opens all of them beside the step, to tick off as you go, and they stay open from step to step.
 - **Or every step on one page.** With **Show the steps** set to **All on one page**, the steps stand in a list beside the ingredients. A touch folds a step to its number once it is done, and another opens it again. **Next step** folds the one at hand, which alone has a colored number, and brings the next into view. On a screen too narrow for both, such as a smaller tablet standing up, the list button puts the ingredients in the steps' place, and each step says which of them it takes.
-- **Honest amounts.** The amounts the recipe app knows scale: Tandoor's, also inside the steps, Norish's ingredient list with each step's share of it, and Mealie's ingredient list with the lines each step names. A number simply typed into a step stays as written, so with changed servings the step says for how many servings its words were written.
+- **Honest amounts.** The amounts the recipe app knows scale: Tandoor's, also inside the steps, Norish's ingredient list with each step's share of it, Mealie's with the lines each step names, and AnyList's, except a range or words. A number simply typed into a step stays as written, so with changed servings the step says for how many servings its words were written.
 - **Timers from the recipe's own words.** "Simmer for 10–15 minutes" shows the duration as a chip in the sentence: tap it and the timer runs. English, Slovenian, German and French durations are read whatever language you choose, and in the first three also numbers in words, such as "an hour and 20 minutes" or "pet minut". A range or a choice of two times runs the shorter one, the first moment to check. Anything unclear, such as a time of day, stays plain text, and so does a limit such as "up to 10 minutes". Several run at once, with pause, plus and minus one minute and an alarm that a touch anywhere stops. They keep running when you leave the recipe or close the panel, when a small card shows them over the dashboard and the screensaver. A black screensaver turns the screen off, so there the card shows only once a timer rings.
 - **One list with the kiosk's timers, if you want it.** Kiosk Satellite has timers of its own, set by voice or shared by another kiosk. With **Use the kiosk's timers** on they show in Cook Mode, a timer started in a recipe is one of them, and the kiosk rings them all. [Timers by voice](https://github.com/vednolacni/kiosk-satellite-cook-mode#guides) under Guides says how to set it up.
 - **Read aloud.** The tablet's own voice, or Home Assistant's through the kiosk's announcements, which is how a kiosk gets a Slovenian voice, with no card over the step. Each step can read itself.
@@ -99,7 +99,7 @@ All of it in more words:
 - **Cards for a native dashboard.** The meal plan, the recipe being cooked and the timers are three cards for Kiosk Satellite's native dashboards, with a Kitchen dashboard to start from. A tap on a meal opens its recipe in the panel. In Compass that puts today's meals one swipe away.
 - **A view in Compass.** Cook Mode is also one of Kiosk Satellite's own views, beside Calendar and To-do, with KS's header above it. Put it in the Compass layout, add it to Quick Controls or open it with a gesture or a link. It shows the same recipe as the panel, at the same step. With a place in the layout, whatever opens the panel brings the view instead.
 - **It remembers.** Closing the panel keeps your place. Opening it again returns to the same step, until you end cooking. Closing the last page ends cooking, because the meal is ready. The step also survives a restart of the kiosk, unless it stays off for about 12 hours. The timers survive however long it stays off. A timer that ended less than half an hour ago rings when the kiosk comes back, and the plugin's page mentions an older one.
-- **Four languages.** English, Slovenian, French and German, with Slovenian's four plural forms and a decimal comma in all but English. [Adding a language](CONTRIBUTING.md#adding-a-language) says how another one comes in.
+- **Four languages.** English, Slovenian, French and German, with Slovenian's four plural forms and a decimal comma in all but English. Norish's measures come in the panel's language too. A recipe stays as it was written, and the plugin's settings page is in English. [Adding a language](CONTRIBUTING.md#adding-a-language) says how another one comes in.
 - **Its own screens.** The panel reads the recipes straight from the server and draws them itself. There is no web page in a frame, and the recipe app is only the place the recipes live.
 
 </details>
@@ -135,7 +135,7 @@ With a place there, whatever opens Cook Mode slides to it:
 
 How it differs from the panel:
 
-- KS's header has the back and close buttons, and **Timers**, which opens the timers. While a recipe is being cooked it also has two tabs: **Today**, or **Recipes** with the meal plan off, and **Cooking**.
+- KS's header has the back and close buttons, and **Timers**, which opens the timers. On a narrow screen, such as a smaller tablet standing up, only the timer button beside the steps does. While a recipe is being cooked it also has two tabs: **Today**, or **Recipes** with the meal plan off, and **Cooking**.
 - A swipe belongs to Compass, so it does not change the step. **Next step** and the arrow do.
 - With the Kiosk Satellite look it stands on the ground of KS's own views. Warm kitchen keeps its colors.
 
@@ -155,7 +155,7 @@ To have today's meals one swipe away, and a recipe one tap more:
 2. Open **Settings > Navigation**, tap **Add** at the end of a side of the layout and pick the dashboard you made.
 3. Swipe to it and tap a meal. The panel opens over the dashboard and keeps the swipes until you close it. If Cook Mode has a place in Compass too, the kiosk slides to it instead.
 
-The cards are new in 0.5.0 and have yet to be tried by hand on a tablet: the picture is drawn from their templates outside a kiosk, and on yours they take the colors of the dashboard. If one looks wrong, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
+The picture is drawn from the cards' templates outside a kiosk, and on yours they take the colors of the dashboard. If one looks wrong, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
 
 <details>
 <summary><b>What each card shows, its settings, and links for other cards</b></summary>
@@ -225,7 +225,7 @@ AnyList has no token to make. Enter the email you sign in with under **AnyList a
 
 AnyList publishes no API for this, so the plugin uses the one its own apps use, as community projects have learned it. AnyList can change it without notice, and Cook Mode may then stop reading AnyList until it is updated.
 
-AnyList keeps no list of opened recipes, so the recent list is what was saved last, and it keeps no cook log, so a finished meal is not recorded. The whole account comes as one answer, which the plugin keeps for a minute, so a recipe saved a moment ago may take that long to show. A quantity such as `1 1/2 cups` scales. One that is a range or only words, such as `2-3 cloves` or `to taste`, stays as written, and a unit stays as written for any servings. Meals keep AnyList's labels and their colors. Breakfast, Lunch and Dinner count as the hours they are usually eaten, so Cook today's meal finds the next one, and any other label comes after them.
+AnyList keeps no list of opened recipes, so the recent list is what was saved last, and it keeps no cook log, so a finished meal is not recorded. The search looks only at the recipes' names, and a step has no ingredients of its own, so the list button beside it has them all. The whole account comes as one answer, which the plugin keeps for a minute, so a recipe saved a moment ago may take that long to show. A quantity such as `1 1/2 cups` scales. One that is a range or only words, such as `2-3 cloves` or `to taste`, stays as written, and a unit stays as written for any servings. Meals keep AnyList's labels and their colors. Breakfast, Brunch, Lunch, Dinner, Dessert and Snack count as the hours they are usually eaten, so Cook today's meal finds the next one, and any other label comes after them.
 
 </details>
 
@@ -246,7 +246,10 @@ AnyList keeps no list of opened recipes, so the recent list is what was saved la
 | Mealie does not let the token's user change this recipe | Recording the meal needs a user who may change recipes. Give the token's user that right in Mealie, or set **Record the meal** to **Never**. |
 | Mealie, or something in front of it, answered HTTP 502 | Mealie is stopped or still starting, or failed on that request, which its own logs show. The plugin tries again. |
 | Mealie runs only at the root of an address | Not a failure: the path after the address was left out. Mealie cannot be served under a path, so give it a host or a port of its own. |
-| The address answered with a web page, or sent the request on | Check the address, with Norish's base path if it has one. A login page in front of the app needs an address that goes around it. The token or key is never sent on to another server. |
+| AnyList refused the email or password | Sign in at [anylist.com](https://www.anylist.com/) with the same two, then correct them on the plugin's page. A refused password is not sent again for ten minutes, except by **Test**. |
+| AnyList answered HTTP 429, or HTTP 500 and above | AnyList asks for a pause, or has trouble of its own. The plugin tries again. |
+| AnyList sent an answer the plugin cannot read, or signed in but refused the request | AnyList may have changed how it answers. Update Cook Mode, and if there is no newer one, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose). |
+| The address answered with a web page, or sent the request on | Check the address, with Norish's base path if it has one. A login page in front of the app needs an address that goes around it. The token or key is never sent on to another server. With AnyList, something on your network stands in between, such as a filter. |
 | This tablet cannot find the server | Android before version 12 cannot resolve `.local` names, so use the IP address. |
 | The secure connection failed | Install a private CA in Android, which Kiosk Satellite trusts, or use plain http on the home network. Android 8.1 cannot use a server that only offers TLS 1.3. |
 | The recipe server cannot be reached | Check the address from the tablet's own network. |
@@ -272,8 +275,8 @@ Opening one recipe can also say it is private and not shared with the token's us
 | | Size of a step's text | Normal, Large or Extra large. Short steps grow and long ones shrink within it. With every step on one page the words are three quarters of it. |
 | | Split long steps | Shows each paragraph of a long step as a step of its own. |
 | | Swipe to change steps | Turn off if a splashing hand keeps changing the step. Only for one step at a time, and only in the panel: in Compass a swipe is Compass's. |
-| | Record the meal in Tandoor or Mealie | Ask, Always or Never. Tandoor adds the meal to its cook log, and Never also keeps opened recipes out of its recently viewed list. Mealie makes today the recipe's last made day. Not with Norish, which keeps none. |
-| | Language | Auto, English, Slovenščina, Français or Deutsch. Auto follows the tablet's language. |
+| | Record the meal in Tandoor or Mealie | Ask, Always or Never. Tandoor adds the meal to its cook log, and Never also keeps opened recipes out of its recently viewed list. Mealie makes today the recipe's last made day. Not with Norish or AnyList, which keep none. |
+| | Language | Auto, English, Slovenščina, Français or Deutsch. Auto follows the tablet's language. The settings page itself stays in English. |
 | | Look | Kiosk Satellite, or Warm kitchen for a cream or deep brown ground and a herb green, after Norish's look. The timer card over the dashboard keeps the kiosk's colors. |
 | Timers | Timer sound | Alarm tone, Beeps or Silent. A tablet with no alarm tone beeps. |
 | | Sound stream | Which of the tablet's volumes it follows, Alarm or Media. |
@@ -299,7 +302,7 @@ Opening one recipe can also say it is private and not shared with the token's us
 | Action | What it does |
 | --- | --- |
 | Open Cook Mode, Close Cook Mode, Toggle Cook Mode | The panel, or the view where it has [a place in Compass](https://github.com/vednolacni/kiosk-satellite-cook-mode#cook-mode-in-compass). Opening wakes the screen and closes the screensaver. |
-| Cook today's meal | Goes straight to the next meal planned today, reading the plan first when what it has is more than five minutes old, so a meal changed meanwhile counts. Norish's and Mealie's meals have no time, so they count as breakfast at 8:00, lunch at 12:00, dinner at 18:00 and a snack at 21:00. Mealie's other types count as a side right after dinner, a dessert at 19:00 and a drink after the day's meals. A Mealie meal for the whole week is today's meal only when nothing else is planned today. |
+| Cook today's meal | Goes straight to the next meal planned today, reading the plan first when what it has is more than five minutes old, so a meal changed meanwhile counts. Only Tandoor's meals have a time, so the others count as breakfast at 8:00, lunch at 12:00, dinner at 18:00 and a snack at 21:00. Mealie's other types count as a side right after dinner, a dessert at 19:00 and a drink after the day's meals. An AnyList label counts by such a name in English, and any other comes after the day's meals. A Mealie meal for the whole week is today's meal only when nothing else is planned today. |
 | Next step, Previous step | Move through the recipe. With every step on one page Next folds the step at hand, and Previous opens the one before it again. On the first page Next opens today's meal. With the panel closed or under a screensaver, the first one only brings it back. A ringing timer comes first, and the panel comes back after it is cleared. |
 | Read step | Reads the current step aloud. |
 | Start the step's timer | Starts the first of the step's timers that does not run yet. |
@@ -356,6 +359,8 @@ Kiosk Satellite has timers of its own. They are set by voice or in its **Timers*
 - Reloading the kiosk's ESPHome device in Home Assistant cancels its timers, and with them the ones in Cook Mode.
 - Turned off again, the setting leaves in Cook Mode what was started there, and the rest at the kiosk.
 
+This is new in 0.9.0 and has yet to be tried on a tablet. If a timer on yours rings twice, late or not at all, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
+
 </details>
 
 <details>
@@ -390,7 +395,7 @@ The **Install in Kiosk Satellite** button does the same in your kiosk's remote a
 
 ## Where data goes
 
-Cook Mode talks to your own recipe server, with your token or key, and loads the pictures from wherever your recipe app keeps them. Home Assistant gets the words of a step only if you choose its voice, the recipe and the step only if you turn ESPHome entities on, and the timers only with those or with **Use the kiosk's timers**. Nothing goes anywhere else, and there is no telemetry.
+Cook Mode talks to your own recipe server, with your token or key, or to AnyList, with your email and password, and loads the pictures from wherever your recipe app keeps them. Home Assistant gets the words of a step only if you choose its voice, the recipe and the step only if you turn ESPHome entities on, and the timers only with those or with **Use the kiosk's timers**. Nothing goes anywhere else, and there is no telemetry.
 
 <details>
 <summary><b>What goes where, exactly</b></summary>
@@ -424,7 +429,7 @@ The plugin is built from the [Kiosk Satellite plugin template](https://github.co
 | `tests-views/` | The real views under Robolectric, with real drawing, touched the way a finger touches them through the whole of cooking, on the screens the kiosks have, down to Android 8.1. The **Views** workflow saves a screenshot of every page. |
 | `docs/DESIGN.md` | How it fits together, what a real cook mode needs, how other recipe apps map, and what comes next. |
 
-It has also been tried by hand on three different kiosk tablets, with self-hosted Tandoor, Norish 0.25 and a current Mealie, from the meal plan and the list of recipes through every step of one to its last page. The cards have not yet. AnyList was tried on a kiosk tablet with a real account by [jbergler](https://github.com/jbergler), who wrote it.
+It has also been tried by hand on three different kiosk tablets, with self-hosted Tandoor, Norish 0.25 and a current Mealie, from the meal plan and the list of recipes through every step of one to its last page. Of the cards, **Meal plan** and **Cooking now** have been seen on kiosk tablets. **Cooking timers**, the view in Compass and one list with the kiosk's timers have not yet. AnyList was tried on a kiosk tablet with a real account by [jbergler](https://github.com/jbergler), who wrote it.
 
 **Build**, with Python 3, JDK 18 or newer and an Android SDK with `platforms;android-35` and `build-tools;35.0.0`:
 
@@ -441,9 +446,9 @@ Without a local Android SDK, push to `main` or run **Build** by hand on your bra
 
 ## Credits
 
-Built for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite), the kiosk app by [@jxlarrea](https://github.com/jxlarrea), whose plugin SDK, overlays and theme give Cook Mode a native look. It started from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). French, and the reading of times in French recipes, are by [@amiel-35](https://github.com/amiel-35), who also had the idea of one list with the kiosk's timers and wrote its first version. German is by [@andreasbrett](https://github.com/andreasbrett).
+Built for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite), the kiosk app by [@jxlarrea](https://github.com/jxlarrea), whose plugin SDK, overlays and theme give Cook Mode a native look. It started from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). French, and the reading of times in French recipes, are by [@amiel-35](https://github.com/amiel-35), who also had the idea of one list with the kiosk's timers and wrote its first version. German is by [@andreasbrett](https://github.com/andreasbrett), and AnyList by [@jbergler](https://github.com/jbergler).
 
-The cooking view takes ideas from [Norish](https://norish.dev/), but no code. `NorishSource` is written from Norish's API docs and its source, read only to learn how its API answers, and no Norish code is in the plugin. `MealieSource` is written from Mealie's OpenAPI description and documentation, and no Mealie code is in the plugin either.
+The cooking view takes ideas from [Norish](https://norish.dev/), but no code. `NorishSource` is written from Norish's API docs and its source, read only to learn how its API answers, and no Norish code is in the plugin. `MealieSource` is written from Mealie's OpenAPI description and documentation, and no Mealie code is in the plugin either. `AnyListSource` is written from what community projects have learned about AnyList's API, with nothing of theirs in it.
 
 The food photos in the screenshots are from Wikimedia Commons, under CC0 or in the public domain. [SOURCES.md](tests-views/src/test/resources/food/SOURCES.md) names each photo and who took it.
 

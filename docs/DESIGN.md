@@ -12,7 +12,7 @@ Each row is something cooks run into at the stove, and how the plugin answers it
 | --- | --- |
 | Find today's meal without searching | Today's meals first, one tap away, and **Cook today's meal** without a tap |
 | Cook with no meal plan at all | Every recipe with search on the same page |
-| Search on a kiosk with no keyboard | The plugin's own keys, with Č, Š and Ž |
+| Search on a kiosk with no keyboard | The plugin's own keys, laid out for the panel's language, with its accented letters |
 | Read it from across the kitchen | One step at a time, the text filling the room the step leaves. A timer chip cannot wrap, so one wider than its line takes the text below the chosen smallest size, down to 20 sp, rather than be cut off |
 | Have the whole method in view, and measure as it goes | A setting puts every step on one page beside the ingredients. A touch folds a step to its number, as done, and another opens it again. The first step not folded is the one at hand |
 | Know where you are | Step count, a progress line, the steps around it in smaller, quieter type, "Ready around 18:30" |

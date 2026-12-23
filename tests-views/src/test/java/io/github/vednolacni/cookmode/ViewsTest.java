@@ -3668,6 +3668,31 @@ public final class ViewsTest {
         shot("timers-by-voice");
     }
 
+    /** A step with a photo of its own, as Mealie keeps them. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aStepsPhotoForTheReadme() {
+        foodPhotos = true;
+        english = true;
+        begin("readme", true, settings("English"));
+        List<Recipe.Ingredient> none = Collections.emptyList();
+        kitchen.put(new Recipe("2", "Pancakes", "", kitchen.pictures + "/2.png", 4, "pieces", 20, 0, "", "", Arrays.asList(
+            new Recipe.Step("", "Whisk the flour, eggs and milk, then let the batter rest for 30 min.", Recipe.Format.MARKDOWN, none, 0),
+            new Recipe.Step("", "Fry them for 2 minutes on each side. Stack them up with berries and syrup." + Recipe.PICTURE, Recipe.Format.MARKDOWN, none, 0,
+                Collections.singletonList(kitchen.pictures + "/2.png")),
+            new Recipe.Step("", "Serve them warm.", Recipe.Format.MARKDOWN, none, 0))));
+        open();
+        tap(find("Pancakes"));
+        tap(find(s.startCooking));
+        later(400);
+        tap(find(s.nextStep));
+        later(400);
+        assertNotNull(find("2 / 3"));
+        assertEquals(1, stepPhotos().size());
+        assertWholePhoto(stepPhotos().get(0), 800, 533);
+        assertFalse("the photo is in", picturesPending(content));
+        shot("step-photo");
+    }
+
     // A step's own photos, as Mealie keeps them.
 
     /**

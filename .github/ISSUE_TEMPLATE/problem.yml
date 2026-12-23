@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you. Leave out your API token or key, and your server's real address: `https://recipes.example` says as much.
+        Thank you. Leave out your API token or key, your AnyList email and password, and your server's real address: `https://recipes.example` says as much.
   - type: textarea
     id: what
     attributes:

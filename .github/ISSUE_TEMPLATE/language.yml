@@ -12,7 +12,7 @@ body:
     attributes:
       label: Language
       description: Its own name, as the setting would show it.
-      placeholder: Deutsch
+      placeholder: Nederlands
     validations:
       required: true
   - type: dropdown

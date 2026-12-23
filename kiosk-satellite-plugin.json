@@ -7,7 +7,7 @@
   "minAndroidSdk": 26,
   "minAppVersion": "2026.12.29",
   "entryClass": "io.github.vednolacni.cookmode.CookModePlugin",
-  "description": "A real cook mode for the kitchen tablet. Connects straight to your Tandoor, Norish or Mealie server, or an AnyList account: today's meal one tap away, every recipe to browse and search, pictures, one big step at a time, servings that rescale, timers from the recipe's own words, read-aloud, and a screen that stays on while you cook. Its cards put the meal plan, the recipe being cooked and the timers on a native dashboard. No Home Assistant integration needed.",
+  "description": "A real cook mode for the kitchen tablet. Connects straight to your Tandoor, Norish or Mealie server, or an AnyList account: today's meal one tap away, every recipe to browse and search, pictures, one big step at a time or the whole recipe on one page, servings that rescale, timers from the recipe's own words, read-aloud, hands-free steps, and a screen that stays on while you cook. It is also a view for Compass, its cards put the meal plan, the recipe being cooked and the timers on a native dashboard, and its timers can share one list with the kiosk's own. In English, Slovenian, French and German. No Home Assistant integration needed.",
   "author": "vednolacni",
   "license": "Apache-2.0",
   "icon": "icon.png",

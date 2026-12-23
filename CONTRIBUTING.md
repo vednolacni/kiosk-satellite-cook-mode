@@ -29,7 +29,7 @@ Issues, pull requests, code, comments and commit messages are in English, so tha
 - what you did, what you expected and what came instead, with a banner's words as they are and a screenshot or a photo for anything about how a page looks,
 - for a step, an amount or a timer that reads wrong, the step's text as the recipe has it. Tests are written from such texts.
 
-**Leave out your API token or key.** If one got into an issue, a screenshot or a log, delete it in the recipe app and create a new one. Your server's address is yours to keep too: `https://recipes.example` says as much.
+**Leave out your API token or key, and with AnyList the email and password.** If a token or key got into an issue, a screenshot or a log, delete it in the recipe app and create a new one. If it was the password, change it at AnyList. Your server's address is yours to keep too: `https://recipes.example` says as much.
 
 ## Sending a change
 
