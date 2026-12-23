@@ -66,13 +66,17 @@ Make it yours:
 | ![The first page without the meal plan: the search and the recipes over the whole page](docs/images/home-no-plan.png) | ![The first page on a cream ground with herb green, the meal plan beside the recipes](docs/images/home-warm.png) |
 | The recipes and the search take the whole page | Cream while the kiosk is light, deep brown while it is dark |
 
+| One list with timers set by voice | Photos in the steps |
+| :---: | :---: |
+| ![The timer sheet with three timers: the one of a step, one for rice that was set by voice, and one for the laundry from the kiosk in the utility room](docs/images/timers-by-voice.png) | ![A step of a pancake recipe: its words with a timer in them, and beside them a photo of the finished stack with berries](docs/images/step-photo.png) |
+| The kiosk's own timers join the ones from a recipe, if you turn it on | With Mealie, a step shows the photos uploaded into it |
+
 Also built in:
 
 - 🧭 **A view in Compass**, beside Calendar and To-do. Gestures, buttons and cards bring it up there.
 - 👏 **Hands-free.** Claps, corner taps and raised fingers can turn the step, start its timer or stop the alarm.
 - 🔊 **Read aloud**, by the tablet's voice or Home Assistant's.
 - 🏠 **Home Assistant.** Buttons that open the panel, and sensors for the recipe, the step and the timers.
-- 📷 **Photos in the steps**, with Mealie.
 - 📖 **The cook log.** A finished meal can go to Tandoor's cook log, or make today the last made day in Mealie.
 - 💾 **It remembers** the step and the timers, over a closed panel and over a restart.
 - 💡 **The screen stays on** while you cook, and rests once you have left.
@@ -339,8 +343,6 @@ Kiosk Satellite has timers of its own. They are set by voice or in its **Timers*
 - A timer started in a recipe is also started at the kiosk, under its step's name. So "add 2 minutes to my timer" finds it, and so does "cancel my 20 minute timer".
 - A timer set by voice shows in Cook Mode with the others. So does one that another kiosk shares, with that kiosk's name.
 - The kiosk rings them all. Pause, plus, minus and **Stop** work from either side.
-
-![The timer sheet with three timers: the one of a step, one for rice that was set by voice, and one for the laundry from the kiosk in the utility room](docs/images/timers-by-voice.png)
 
 **To set it up:**
 
