@@ -308,6 +308,8 @@ public final class ViewsTest {
         if (cook != null) cook.stop();
         idle();
         server.stop(0);
+        // Only now, so that one run names every one of them and not just the first.
+        assertTrue("words cut short: " + cutWords, cutWords.isEmpty());
     }
 
     // The whole of cooking, on the screens the kiosks have.
@@ -342,6 +344,11 @@ public final class ViewsTest {
     @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
     public void cookingInFrenchOnASmallTablet() {
         walk("small-fr", true, "Français");
+    }
+
+    @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
+    public void cookingInGermanOnAPortraitTablet() {
+        walk("port-de", false, "Deutsch");
     }
 
     private View mainView() {
@@ -755,6 +762,77 @@ public final class ViewsTest {
         open();
         assertNotNull(find(s.notConfigured));
         shot("not-configured");
+    }
+
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void everyProblemIsSaidInFullOnASmallTablet() {
+        everyProblemInFull("problems-small");
+    }
+
+    @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
+    public void everyProblemIsSaidInFullOnAPortraitTablet() {
+        everyProblemInFull("problems-port");
+    }
+
+    /** What to do about a problem is said last, so none of the words may be cut, in any language and for any recipe app. */
+    private void everyProblemInFull(String shots) {
+        begin(shots, true, settings("Deutsch"));
+        net.runAll();
+        kitchen.failNext = new RecipeSource.SourceException(RecipeSource.SourceException.Kind.NETWORK, "Could not reach it");
+        open();
+        TextView problem = find(s.problemNetwork);
+        TextView retry = find(s.retry);
+        assertNotNull(problem);
+        assertNotNull(retry);
+        String longest = "";
+        for (String language : new String[] {"English", "Slovenščina", "Français", "Deutsch"}) {
+            for (Settings.App app : Settings.App.values()) {
+                Strings words = Strings.of(language, app);
+                retry.setText(words.retry);
+                for (String text : new String[] {words.problemAuth, words.problemHost, words.problemNetwork, words.problemOther, words.recipeMissing,
+                        words.problemReadOnly, words.problemNotApi, words.problemLocalName, words.problemTls, words.problemPrivate, words.problemLimit,
+                        words.problemAuthPassing, words.tooManyTimers}) {
+                    problem.setText(text);
+                    layout();
+                    cutShort(problem, Collections.singletonList(Pattern.compile(Pattern.quote(text))), language + ", " + app.title);
+                    if (text.length() > longest.length()) longest = text;
+                }
+            }
+        }
+        problem.setText(longest);
+        layout();
+        shot("longest");
+    }
+
+    /** What rings is named in full. A name can be wider than the buttons below it, and the card grows with it. */
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void theAlarmNamesWhatRingsInFull() {
+        begin("alarm-long", true, settings("Deutsch"));
+        open();
+        tap(find("Goveji golaž"));
+        tap(find(s.startCooking));
+        cook.startTimer("1 Stunde 30 Minuten", 60);
+        settle();
+        advance(61);
+        ringsInFull("1 Stunde 30 Minuten");
+        shot("one");
+        cook.startTimer("Kartoffeln aus dem Ofen nehmen und die Soße abschmecken", 60);
+        settle();
+        advance(61);
+        ringsInFull("1 Stunde 30 Minuten");
+        ringsInFull("abschmecken");
+        shot("two");
+    }
+
+    /** The names on the alarm's card, under "Time is up", with this one among them. */
+    private void ringsInFull(String name) {
+        TextView title = find(s.timeIsUp);
+        assertNotNull(title);
+        ViewGroup card = (ViewGroup) title.getParent();
+        TextView names = (TextView) card.getChildAt(card.indexOfChild(title) + 1);
+        String said = names.getText().toString();
+        assertTrue(said, said.contains(name));
+        cutShort(names, Collections.singletonList(Pattern.compile(Pattern.quote(said))), "the alarm");
     }
 
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
@@ -2596,10 +2674,11 @@ public final class ViewsTest {
         List<String> failed = new ArrayList<>();
         readable(mainView(), failed);
         assertTrue(prefix + "-" + where + " has text too faint to read: " + failed, failed.isEmpty());
-        List<String> cut = new ArrayList<>();
-        cutShort(mainView(), ownWords(s), cut);
-        assertTrue(prefix + "-" + where + " has words cut short: " + cut, cut.isEmpty());
+        cutShort(mainView(), ownWords(s), where);
     }
+
+    /** The panel's own words that were cut short anywhere in this test. */
+    private final List<String> cutWords = new ArrayList<>();
 
     /** What the panel says itself. A name or a number stands where a text leaves a place for one. */
     private static List<Pattern> ownWords(Strings strings) {
@@ -2618,8 +2697,11 @@ public final class ViewsTest {
         return own;
     }
 
-    /** The panel's own words that end early, or that break inside a word. A recipe's may be cut, since they can be any length. */
-    private static void cutShort(View view, List<Pattern> own, List<String> cut) {
+    /**
+     * The panel's own words that end early, break inside a word or run on below what shows of them. A recipe's may be cut,
+     * since they can be any length.
+     */
+    private void cutShort(View view, List<Pattern> own, String where) {
         if (view.getVisibility() != View.VISIBLE) return;
         if (view instanceof TextView && view.getWidth() > 0 && ((TextView) view).getLayout() != null) {
             TextView label = (TextView) view;
@@ -2636,12 +2718,15 @@ public final class ViewsTest {
                     int end = layout.getLineEnd(line);
                     broken |= line < lines - 1 && Character.isLetterOrDigit(words.charAt(end - 1)) && Character.isLetterOrDigit(words.charAt(end));
                 }
-                if (early || broken) cut.add("\"" + words + "\"" + (early ? " ends early" : " breaks inside a word") + " at " + label.getWidth() + " px");
+                boolean hidden = layout.getHeight() > label.getHeight() - label.getCompoundPaddingTop() - label.getCompoundPaddingBottom();
+                if (early || broken || hidden) {
+                    cutWords.add(where + ": \"" + words + "\"" + (early ? " ends early" : broken ? " breaks inside a word" : " runs on below") + " at " + label.getWidth() + " px");
+                }
             }
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) cutShort(group.getChildAt(i), own, cut);
+            for (int i = 0; i < group.getChildCount(); i++) cutShort(group.getChildAt(i), own, where);
         }
     }
 
@@ -3894,6 +3979,11 @@ public final class ViewsTest {
         largerTextInTheDock("dock-large-text-de", "Deutsch");
     }
 
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi", fontScale = 1.3f)
+    public void theDockFitsLargerTextInFrench() {
+        largerTextInTheDock("dock-large-text-fr", "Français");
+    }
+
     private void largerTextInTheDock(String shots, String language) {
         begin(shots, true, settings(language));
         open();
@@ -3911,9 +4001,7 @@ public final class ViewsTest {
         TextView stop = find(s.stop);
         assertTrue("Stop is inside the dock", stop.getTop() >= 0 && stop.getBottom() <= dock.getHeight());
         shot("dock-ringing");
-        List<String> cut = new ArrayList<>();
-        cutShort(dock, ownWords(s), cut);
-        assertTrue("words cut short in the dock: " + cut, cut.isEmpty());
+        cutShort(dock, ownWords(s), "the dock");
     }
 
     /** A timer left running in one recipe names that recipe while another is cooked, on the strip, in the sheet and in the dock. */
