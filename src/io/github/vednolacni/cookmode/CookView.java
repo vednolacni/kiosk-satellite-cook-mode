@@ -175,8 +175,9 @@ final class CookView extends FrameLayout {
         LinearLayout column = parts.column();
         LinearLayout bar = parts.row();
         bar.setPadding(parts.px(20), parts.px(8), parts.px(12), parts.px(8));
-        // Its colors come with what it says, in bannerLook.
-        bannerText = parts.text("", 15, 500, "onSurface", 3);
+        // Its colors come with what it says, in bannerLook. As many lines as that takes: the words are always the panel's
+        // own, and the last of them say what to do.
+        bannerText = parts.text("", 15, 500, "onSurface", 0);
         bannerText.setCompoundDrawablePadding(parts.px(10));
         bar.addView(bannerText, parts.fill(1));
         bannerButton = parts.pill(strings.retry, false, actions::refresh);

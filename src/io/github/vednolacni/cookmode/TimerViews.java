@@ -22,6 +22,8 @@ import java.util.List;
 final class TimerViews {
     private static final int[] PRESET_MINUTES = {1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90};
     private static final int SHEET_WIDTH_DP = 560;
+    /** The widest a name on the alarm gets before it takes another line. */
+    private static final int ALARM_WORDS_DP = 480;
     /** Enough of another recipe's name to tell it apart, so the step and the clock beside it keep their room. */
     private static final int FROM_WIDTH_DP = 96;
 
@@ -96,13 +98,15 @@ final class TimerViews {
         ImageView bell = new ImageView(parts.context());
         bell.setImageDrawable(parts.icon("mdi:bell-ring", "error"));
         ringing.addView(bell, new LinearLayout.LayoutParams(parts.px(56), parts.px(56)));
-        TextView title = parts.text(strings.timeIsUp, 34, 700, "onSurface", 1);
+        // The words are as wide as they need, and the card grows with them. Told to be as wide as the card, they would have
+        // only the buttons' width, which is too little for French, and a long name's second line would not show.
+        TextView title = parts.text(strings.timeIsUp, 34, 700, "onSurface", 2);
         title.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams titleAt = parts.wide(10);
-        ringing.addView(title, titleAt);
+        ringing.addView(title, below(10));
         alarmLabels = parts.text("", 20, 400, "onSurfaceVariant", 4);
         alarmLabels.setGravity(Gravity.CENTER);
-        ringing.addView(alarmLabels, parts.wide(6));
+        alarmLabels.setMaxWidth(parts.px(ALARM_WORDS_DP));
+        ringing.addView(alarmLabels, below(6));
         LinearLayout buttons = parts.row();
         TextView more = parts.pill("+" + strings.duration(1), false, this::oneMoreMinute);
         more.setMinHeight(parts.px(72));
@@ -112,9 +116,7 @@ final class TimerViews {
         stop.setMinHeight(parts.px(72));
         stop.setMinWidth(parts.px(180));
         buttons.addView(stop, parts.after(12));
-        LinearLayout.LayoutParams buttonsAt = parts.wrap();
-        buttonsAt.topMargin = parts.px(22);
-        ringing.addView(buttons, buttonsAt);
+        ringing.addView(buttons, below(22));
         FrameLayout.LayoutParams ringingAt = new FrameLayout.LayoutParams(Parts.WRAP, Parts.WRAP, Gravity.CENTER);
         ringingAt.setMargins(margin, margin, margin, margin);
         alarm.addView(ringing, ringingAt);
@@ -306,6 +308,13 @@ final class TimerViews {
         for (int i = 0; i < times.size() && i < timers.size(); i++) {
             times.get(i).setText(timers.get(i).state == Timers.State.RINGING ? "0:00" : Durations.clock(timers.get(i).left));
         }
+    }
+
+    /** As large as it needs, topDp below the one before it. */
+    private LinearLayout.LayoutParams below(int topDp) {
+        LinearLayout.LayoutParams at = parts.wrap();
+        at.topMargin = parts.px(topDp);
+        return at;
     }
 
     /** A 48 dp button startDp after the one before it. */

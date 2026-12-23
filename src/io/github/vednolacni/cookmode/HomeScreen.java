@@ -413,7 +413,8 @@ final class HomeScreen implements Screen {
         LinearLayout words = parts.column();
         words.addView(parts.text(strings.cooking, 13, 600, "onSurfaceVariant", 1), parts.wide());
         words.addView(parts.text(model.recipeName, 18, 700, "onSurface", 2), parts.wide());
-        words.addView(parts.text(String.format(strings.continueAt, model.resumeAt), 14, 500, "onSurface", 1), parts.wide(2));
+        // On a small tablet it takes a second line in German.
+        words.addView(parts.text(String.format(strings.continueAt, model.resumeAt), 14, 500, "onSurface", 2), parts.wide(2));
         LinearLayout.LayoutParams wordsAt = parts.fill(1);
         wordsAt.setMarginStart(parts.px(14));
         card.addView(words, wordsAt);

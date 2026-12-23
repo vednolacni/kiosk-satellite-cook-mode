@@ -3,6 +3,7 @@ package io.github.vednolacni.cookmode;
 
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.text.TextPaint;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -20,6 +21,9 @@ final class DockView extends LinearLayout {
     private static final float TIME_SP = 28;
     /** With no timer the top line holds a word, which is long beside a clock. */
     private static final float WORD_SP = 20;
+    private static final float NAME_SP = 14;
+    /** What a ring says gets no smaller than this, whatever its language and the tablet's font size. */
+    private static final int LEAST_NAME_DP = 11;
 
     private final Ui.Actions actions;
     private final Parts parts;
@@ -69,7 +73,7 @@ final class DockView extends LinearLayout {
         LinearLayout words = parts.column();
         time = parts.text("", TIME_SP, 700, "onSurface", 1);
         time.setFontFeatureSettings("tnum");
-        name = parts.text("", 14, 500, "onSurfaceVariant", 1);
+        name = parts.text("", NAME_SP, 500, "onSurfaceVariant", 1);
         // The dock is 68 dp high with no room to spare at a large font scale. Without the font's extra padding the two lines
         // still fit at 1.3 times the size, and digits never reach that padding anyway.
         time.setIncludeFontPadding(false);
@@ -154,5 +158,23 @@ final class DockView extends LinearLayout {
         icon.setImageDrawable(parts.icon("mdi:chef-hat", ringing ? "onError" : "primary"));
         time.setTextColor(theme.color(ringing ? "onError" : "onSurface"));
         name.setTextColor(theme.color(ringing ? "onError" : "onSurfaceVariant"));
+        fitName(ringing);
+    }
+
+    /**
+     * "Time is up" is the panel's own and is never cut short. Beside Stop it has less room than a recipe's name has, so at
+     * a large font size the words of a longer language, such as German, are set a little smaller instead.
+     */
+    private void fitName(boolean ringing) {
+        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, NAME_SP);
+        if (!ringing) return;
+        int any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        stop.measure(any, any);
+        LayoutParams words = (LayoutParams) ((View) name.getParent()).getLayoutParams();
+        int room = parts.px(Cook.DOCK_WIDTH) - getPaddingStart() - getPaddingEnd() - icon.getLayoutParams().width
+            - words.getMarginStart() - words.getMarginEnd() - stop.getMeasuredWidth();
+        TextPaint paint = new TextPaint(name.getPaint());
+        while (paint.measureText(strings.timeIsUp) > room && paint.getTextSize() > parts.px(LEAST_NAME_DP)) paint.setTextSize(paint.getTextSize() - 0.5f);
+        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, paint.getTextSize());
     }
 }
