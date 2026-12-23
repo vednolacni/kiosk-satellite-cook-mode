@@ -108,9 +108,13 @@ public final class TandoorTest {
         List<Recipe.Ingredient> ingredients = recipe.ingredients();
         assert ingredients.size() == 4 : ingredients.size();
         assert "1 onion".equals(ingredients.get(0).line(0.5, Language.ENGLISH)) && "2 onions".equals(ingredients.get(0).line(1, Language.ENGLISH));
+        assert "2 onions".equals(ingredients.get(0).line(1, Language.GERMAN));
         assert "250 g beef, cubed".equals(ingredients.get(1).line(0.5, Language.ENGLISH));
+        assert "250 g beef, cubed".equals(ingredients.get(1).line(0.5, Language.GERMAN));
         assert ingredients.get(2).header && "Spices".equals(ingredients.get(2).line(1, Language.ENGLISH));
+        assert "Spices".equals(ingredients.get(2).line(1, Language.GERMAN));
         assert !ingredients.get(3).hasAmount() && "salt, to taste".equals(ingredients.get(3).line(2, Language.ENGLISH));
+        assert "salt, to taste".equals(ingredients.get(3).line(2, Language.GERMAN));
 
         // Telling Tandoor: a view log, then a cook log with the servings as they were cooked.
         tandoor.viewed("7");

@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** Everything the views say, in English, Slovenian or French, with Slovenian's four plural forms, for Tandoor, Norish, Mealie or AnyList. */
+/** Everything the views say, in English, Slovenian, French or German, with Slovenian's four plural forms, for Tandoor, Norish, Mealie or AnyList. */
 final class Strings {
     final Locale locale;
     final Language language;
@@ -183,18 +183,46 @@ final class Strings {
         "Petit-déjeuner", "Déjeuner", "Dîner", "Collation", "Accompagnement", "Boisson", "Dessert",
     };
 
+    private static final String[] GERMAN_WORDS = {
+        "Heute", "Morgen", "Essensplan", "Für heute ist nichts geplant.", "Rezepte", "Rezepte suchen", "{recent}", "Alle",
+        "Mehr laden", "Keine Rezepte gefunden.", "Erneut versuchen", "{setup}",
+        "Zutaten", "{prep}", "Wartezeit", "Kochen starten", "Mit Schritt %d fortfahren", "In {app} öffnen",
+        "Dieses Rezept hat keine Schritte.", "Zurück", "Schließen", "Fertig gegen %s", "Nächster Schritt", "Fertigstellen", "Vorlesen", "Für diesen Schritt",
+        "Guten Appetit!", "In {app} als gekocht markieren", "In {app} als gekocht markiert.", "Zurück zum Essensplan", "Kochen beenden",
+        "Timer", "Neuer Timer", "Timer", "Stoppen", "Pausieren", "Fortsetzen", "Pausiert", "Abbrechen", "Es können maximal 6 Timer gleichzeitig laufen.", "Zeit abgelaufen", "Kochen",
+        "{refused}",
+        "{app} hat diese Adresse abgelehnt. Verwende die Adresse, unter der du die App im Browser öffnest.",
+        "Der Rezeptserver ist nicht erreichbar.", "Beim Rezeptserver ist ein Problem aufgetreten.", "Dieses Rezept ist nicht mehr verfügbar.", "Schritt", "Wird geladen…",
+        "Über Nacht", "Mengenangaben im Text beziehen sich auf %s.", "%s befindet sich bei Schritt %d. Rezept wechseln?", "Wechseln", "%s befindet sich bei Schritt %d. Kochen beenden?",
+        "{read only}",
+        "Diese Adresse führt nicht zur API von {app}. Möglicherweise ist eine Anmeldeseite vorgeschaltet.",
+        "Dieses Tablet kann den Server unter diesem Namen nicht finden. Android-Versionen vor 12 können .local-Namen nicht auflösen. Verwende daher die IP-Adresse.",
+        "Sichere Verbindung fehlgeschlagen. Möglicherweise vertraut das Tablet dem Zertifikat nicht oder unterstützt die verwendete TLS-Version nicht.",
+        "Leerzeichen", "Suchen",
+        "Dieses Rezept ist privat und wurde nicht mit dem Benutzer {key's} geteilt.",
+        "{app} beantwortet Anfragen mit diesem API-{key} vorübergehend nicht, da zu viele Anfragen gestellt wurden. Verwende für jedes Tablet einen eigenen {key}.",
+        "{app} stellt nur die aktuelle Woche und den aktuellen Monat des Essensplans bereit.",
+        "{app} hat den API-{key} abgelehnt. Falls er zuvor funktioniert hat, warte bis zu einer Stunde: Norish 0.25 lehnt einen gültigen {key} nach 500 Anfragen ab, wenn keine einstündige Pause eingelegt wurde. Erstelle andernfalls unter Einstellungen > Benutzer > API-Schlüssel einen neuen.",
+        "Löschen", "Weniger Portionen", "Mehr Portionen", "Timer %s starten", "Zurück zu den Rezepten", "Es wird gerade nichts gekocht.", "Keine Timer vorhanden.",
+        "Frühstück", "Mittagessen", "Abendessen", "Snack", "Beilage", "Getränk", "Dessert",
+    };
+
     static final Strings ENGLISH = english(Settings.App.TANDOOR);
     static final Strings SLOVENIAN = slovenian(Settings.App.TANDOOR);
     static final Strings FRENCH = french(Settings.App.TANDOOR);
+    static final Strings GERMAN = german(Settings.App.TANDOOR);
     private static final Strings ENGLISH_NORISH = english(Settings.App.NORISH);
     private static final Strings SLOVENIAN_NORISH = slovenian(Settings.App.NORISH);
+    private static final Strings FRENCH_NORISH = french(Settings.App.NORISH);
+    private static final Strings GERMAN_NORISH = german(Settings.App.NORISH);
     private static final Strings ENGLISH_MEALIE = english(Settings.App.MEALIE);
     private static final Strings SLOVENIAN_MEALIE = slovenian(Settings.App.MEALIE);
-    private static final Strings FRENCH_NORISH = french(Settings.App.NORISH);
     private static final Strings FRENCH_MEALIE = french(Settings.App.MEALIE);
+    private static final Strings GERMAN_MEALIE = german(Settings.App.MEALIE);
     private static final Strings ENGLISH_ANYLIST = english(Settings.App.ANYLIST);
     private static final Strings SLOVENIAN_ANYLIST = slovenian(Settings.App.ANYLIST);
     private static final Strings FRENCH_ANYLIST = french(Settings.App.ANYLIST);
+    private static final Strings GERMAN_ANYLIST = german(Settings.App.ANYLIST);
 
     private static Strings english(Settings.App app) {
         boolean norish = app == Settings.App.NORISH;
@@ -208,7 +236,6 @@ final class Strings {
         words.put("{read only}", mealie ? "Mealie does not let the token's user change this recipe, so it cannot record the meal."
             : "The API {key} can only read, so {app} cannot record this.");
         words.put("{app}", app.title);
-        words.put("{in app}", "in " + app.title);
         words.put("{app's}", app.title + "'s");
         // AnyList has a password, but the texts these words fill in are not shown with it.
         words.put("{key}", norish ? "key" : "token");
@@ -271,6 +298,31 @@ final class Strings {
         words.put("{prep}", norish || mealie || anylist ? "Préparation et cuisson" : "Préparation");
         String[] filled = filled(FRENCH_WORDS, words);
         return new Strings(Locale.FRENCH, Language.FRENCH, "EEEE d MMMM", "EEEE d MMM", filled, slots(app, filled));
+    }
+
+    private static Strings german(Settings.App app) {
+        boolean norish = app == Settings.App.NORISH;
+        boolean mealie = app == Settings.App.MEALIE;
+        boolean anylist = app == Settings.App.ANYLIST;
+        Map<String, String> words = new LinkedHashMap<>();
+        words.put("{setup}", anylist ? "Lege die AnyList-E-Mail-Adresse und das Passwort in den Plugin-Einstellungen fest." : "Lege die Serveradresse und den API-{key} in den Plugin-Einstellungen fest.");
+        words.put("{refused}", anylist ? "{app} hat die E-Mail-Adresse oder das Passwort abgelehnt. Überprüfe beides unter Recipe Server in den Plugin-Einstellungen." : "{app} hat den API-{key} abgelehnt. {new key}");
+        words.put("{read only}", mealie ? "Mealie erlaubt es dem Benutzer dieses Tokens nicht, das Rezept zu ändern. Daher kann die Mahlzeit nicht als gekocht markiert werden."
+            : "Der API-{key} verfügt nur über Leserechte. Daher kann {app} diesen Vorgang nicht aufzeichnen.");
+        words.put("{app}", app.title);
+        words.put("{in app}", "in " + app.title);
+        words.put("{app's}", "von " + app.title);
+        words.put("{key}", norish ? "Schlüssel" : "Token");
+        words.put("{key's}", norish ? "des API-Schlüssels" : "des Tokens");
+        words.put("{new key}", norish ? "Erstelle unter Einstellungen > Benutzer > API-Schlüssel einen neuen."
+            : mealie ? "Erstelle unter deinem Profil > API-Tokens einen neuen."
+            : "Erstelle unter Einstellungen > API einen neuen.");
+        // Mealie's recent is what was cooked last, which it records for each household.
+        words.put("{recent}", norish || anylist ? "Neueste" : mealie ? "Zuletzt gekocht" : "Zuletzt geöffnet");
+        // Norish and Mealie keep prep and cook apart, and both are the work.
+        words.put("{prep}", norish || mealie || anylist ? "Vorbereitung und Kochen" : "Vorbereitung");
+        String[] filled = filled(GERMAN_WORDS, words);
+        return new Strings(Locale.GERMAN, Language.GERMAN, "EEEE, d. MMMM", "EEE, d. MMM", filled, slots(app, filled));
     }
 
     /**
@@ -392,6 +444,7 @@ final class Strings {
         switch (Language.of(language, Locale.getDefault().getLanguage())) {
             case SLOVENIAN: return pick(app, SLOVENIAN, SLOVENIAN_NORISH, SLOVENIAN_MEALIE, SLOVENIAN_ANYLIST);
             case FRENCH: return pick(app, FRENCH, FRENCH_NORISH, FRENCH_MEALIE, FRENCH_ANYLIST);
+            case GERMAN: return pick(app, GERMAN, GERMAN_NORISH, GERMAN_MEALIE, GERMAN_ANYLIST);
             default: return pick(app, ENGLISH, ENGLISH_NORISH, ENGLISH_MEALIE, ENGLISH_ANYLIST);
         }
     }

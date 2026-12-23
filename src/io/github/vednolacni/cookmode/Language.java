@@ -9,7 +9,8 @@ package io.github.vednolacni.cookmode;
 enum Language {
     ENGLISH(false),
     SLOVENIAN(true),
-    FRENCH(true);
+    FRENCH(true),
+    GERMAN(true);
 
     /** Whether amounts are written 2,5 rather than 2.5. */
     final boolean decimalComma;
@@ -23,15 +24,19 @@ enum Language {
         if ("English".equals(setting)) return ENGLISH;
         if ("Slovenščina".equals(setting)) return SLOVENIAN;
         if ("Français".equals(setting)) return FRENCH;
+        if ("Deutsch".equals(setting)) return GERMAN;
         if ("sl".equals(deviceLanguage)) return SLOVENIAN;
-        return "fr".equals(deviceLanguage) ? FRENCH : ENGLISH;
+        if ("fr".equals(deviceLanguage)) return FRENCH;
+        if ("de".equals(deviceLanguage)) return GERMAN;
+        return ENGLISH;
     }
 
     /** The search keypad's rows of letters. */
     String[][] keyboard() {
         switch (this) {
-            case SLOVENIAN: return Keyboards.QWERTZ;
+            case SLOVENIAN: return Keyboards.QWERTZ_SL;
             case FRENCH: return Keyboards.AZERTY;
+            case GERMAN: return Keyboards.QWERTZ_DE;
             default: return Keyboards.QWERTY;
         }
     }
@@ -50,6 +55,7 @@ enum Language {
             if (hundred == 3 || hundred == 4) return "porcije";
             return "porcij";
         }
+        if (this == GERMAN) return whole && n == 1 ? "Portion" : "Portionen";
         return whole && n == 1 ? "serving" : "servings";
     }
 
@@ -57,16 +63,23 @@ enum Language {
     int unitForm(double amount, String shown) {
         if (this == SLOVENIAN) return Units.slovenianForm(shown);
         if (this == FRENCH) return amount < 2 && !shown.equals("2") ? 0 : 1;
+        if (this == GERMAN) return amount < 1 || shown.equals("1") ? 0 : 1;
         return amount < 1 || shown.equals("1") ? 0 : 1;
     }
 
     /** The rows of letters, kept apart so that an enum constant does not hold a reference to a later one. */
     private static final class Keyboards {
-        static final String[][] QWERTZ = {
+        static final String[][] QWERTZ_SL = {
             {"Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Š"},
             {"A", "S", "D", "F", "G", "H", "J", "K", "L", "Č", "Ž"},
             {"Y", "X", "C", "V", "B", "N", "M"},
         };
+        static final String[][] QWERTZ_DE = {
+            {"Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"},
+            {"A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"},
+            {"Y", "X", "C", "V", "B", "N", "M", "ß"},
+        };
+
         // The accented letters French writes, so a search for "crème" or "façon" needs no other keyboard. The eleven keys of
         // the first two rows are the width the third row and the erase key fill.
         static final String[][] AZERTY = {

@@ -248,20 +248,26 @@ public final class NorishTest {
         List<Recipe.Ingredient> list = recipe.ingredients();
         List<String> english = new ArrayList<>();
         List<String> slovenian = new ArrayList<>();
+        List<String> german = new ArrayList<>();
         for (Recipe.Ingredient ingredient : list) {
             english.add(ingredient.line(1, Language.ENGLISH));
             slovenian.add(ingredient.line(1, Language.SLOVENIAN));
+            german.add(ingredient.line(1, Language.GERMAN));
         }
         assert english.equals(Arrays.asList("Enolončnica", "500 g kislo zelje, oprano", "2 tbsp mast ali olje", "⅓ tsp mleta kumina", "sol, to taste", "3 cloves česen",
             "1 žlička sladkor", "voda", "poper, pinch", "cimet, ščepec")) : english;
         assert slovenian.equals(Arrays.asList("Enolončnica", "500 g kislo zelje, oprano", "2 žlici mast ali olje", "⅓ žličke mleta kumina", "sol, po okusu", "3 stroki česen",
             "1 žlička sladkor", "voda", "poper, ščepec", "cimet, ščepec")) : slovenian;
+        assert german.equals(Arrays.asList("Enolončnica", "500 g kislo zelje, oprano", "2 EL mast ali olje", "⅓ TL mleta kumina", "sol, nach Geschmack", "3 Zehen česen",
+            "1 žlička sladkor", "voda", "poper, Prise", "cimet, ščepec")) : german;
         // A measure without a number still says what it is, in the measure's place.
         assert "ščepec".equals(list.get(8).measure(1, Language.SLOVENIAN)) && "pinch".equals(list.get(8).measure(2, Language.ENGLISH)) && "".equals(list.get(9).measure(1, Language.SLOVENIAN));
         assert list.get(0).header && !list.get(4).hasAmount() && "po okusu".equals(list.get(4).measure(1, Language.SLOVENIAN)) && "".equals(list.get(7).measure(1, Language.SLOVENIAN));
         // Rescaled, Slovenian counts again.
         assert "1 žlica".equals(list.get(2).measure(0.5, Language.SLOVENIAN)) && "1½ stroka".equals(list.get(5).measure(0.5, Language.SLOVENIAN)) && "0,17 žličke".equals(list.get(3).measure(0.5, Language.SLOVENIAN));
         assert "5 žlic".equals(list.get(2).measure(2.5, Language.SLOVENIAN)) && "1 strok".equals(list.get(5).measure(1.0 / 3, Language.SLOVENIAN)) && "½ tbsp".equals(list.get(2).measure(0.25, Language.ENGLISH));
+        assert "1 EL".equals(list.get(2).measure(0.5, Language.GERMAN)) && "1½ Zehen".equals(list.get(5).measure(0.5, Language.GERMAN));
+        assert "0,17 TL".equals(list.get(3).measure(0.5, Language.GERMAN));
         assert recipe.steps.size() == 4 : recipe.steps.size();
         Recipe.Step boil = recipe.steps.get(0);
         assert "Priprava".equals(boil.title) && boil.format == Recipe.Format.MARKDOWN && boil.seconds == 0;
@@ -535,7 +541,11 @@ public final class NorishTest {
         // The views name the app the settings chose.
         Strings english = Strings.of("English", Settings.App.NORISH);
         Strings slovenian = Strings.of("Slovenščina", Settings.App.NORISH);
+        Strings german = Strings.of("Deutsch", Settings.App.NORISH);
         assert "Open in Norish".equals(english.openInApp) && "Odpri v Norishu".equals(slovenian.openInApp);
+        assert "In Norish öffnen".equals(german.openInApp) && "Neueste".equals(german.recent) && "Vorbereitung und Kochen".equals(german.prep);
+        assert "Mittagessen".equals(german.slot("Lunch")) && german.language == Language.GERMAN && german.decimalComma;
+        assert "Norish hat den API-Schlüssel abgelehnt. Erstelle unter Einstellungen > Benutzer > API-Schlüssel einen neuen.".equals(german.problemAuth);
         assert "Norish refused the API key. Create a new one under Settings > User > API keys.".equals(english.problemAuth);
         assert "Norish je zavrnil API ključ. Ustvari novega v Norishu pod Settings > User > API keys.".equals(slovenian.problemAuth);
         assert "Ta naslov ne vodi do Norishevega API-ja. Morda je pred njim prijavna stran.".equals(slovenian.problemNotApi);
@@ -552,7 +562,7 @@ public final class NorishTest {
         assert "Tandoor je zavrnil API žeton. Ustvari novega v Nastavitvah > API.".equals(Strings.SLOVENIAN.problemAuth);
         assert "Ta recept je zaseben in ni deljen z uporabnikom tega žetona.".equals(Strings.SLOVENIAN.problemPrivate);
         assert "Zabeleži v Tandoorju kot skuhano".equals(Strings.SLOVENIAN.logCooked) && "Record in Tandoor as cooked".equals(Strings.ENGLISH.logCooked);
-        for (Strings strings : new Strings[] {english, slovenian, Strings.ENGLISH, Strings.SLOVENIAN}) {
+        for (Strings strings : new Strings[] {english, slovenian, german, Strings.ENGLISH, Strings.SLOVENIAN, Strings.GERMAN}) {
             for (String text : new String[] {strings.openInApp, strings.problemAuth, strings.problemHost, strings.problemReadOnly, strings.problemNotApi, strings.problemPrivate,
                 strings.problemLimit, strings.notConfigured, strings.recent, strings.logCooked, strings.logged, strings.prep, strings.planCut}) {
                 assert !text.contains("{") && !text.contains("}") : text;

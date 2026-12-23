@@ -10,6 +10,7 @@ public final class TextTest {
         amounts();
         durations();
         frenchDurations();
+        germanDurations();
         spokenDurations();
         plainText();
         stepText();
@@ -881,6 +882,20 @@ public final class TextTest {
         long began = System.nanoTime();
         assert seconds(spaces + "½ ure.").equals(Collections.singletonList(5400)) && seconds(spaces + " and a half hours.").equals(Collections.singletonList(5400));
         assert System.nanoTime() - began < 5_000_000_000L : "slow: " + (System.nanoTime() - began) / 1_000_000 + " ms";
+    }
+
+    /** German number words, compound durations, and phrases that must not start a timer. */
+    static void germanDurations() {
+        assert seconds("Fünfundvierzig Minuten köcheln.").equals(Collections.singletonList(2700));
+        assert seconds("Eineinhalb Stunden ruhen lassen.").equals(Collections.singletonList(5400));
+        assert seconds("Anderthalb Stunden ruhen lassen.").equals(Collections.singletonList(5400));
+        assert seconds("Dreiviertelstunde ziehen lassen.").equals(Collections.singletonList(2700));
+        assert seconds("1 Std. 30 Min. schmoren.").equals(Collections.singletonList(5400));
+        assert seconds("45 Minuten bis 1 Stunde backen.").equals(Collections.singletonList(2700));
+        assert said("45 Minuten bis 1 Stunde backen.").equals(Arrays.asList(2700, 3600));
+        assert seconds("Nicht länger als 10 Minuten kochen.").isEmpty();
+        assert seconds("Um 18 Uhr servieren.").isEmpty();
+        assert seconds("10 Minuten höchstens.").isEmpty();
     }
 
     static void plainText() {

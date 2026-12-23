@@ -223,6 +223,7 @@ public final class AnyListTest {
         assert english.notConfigured.contains("AnyList email and password") && "Newest".equals(english.recent) && "Open in AnyList".equals(english.openInApp);
         assert Strings.of("Français", Settings.App.ANYLIST).problemAuth.startsWith("AnyList a refusé l’adresse e-mail");
         assert Strings.of("Slovenščina", Settings.App.ANYLIST).openInApp.equals("Odpri v AnyListu");
+        assert Strings.of("Deutsch", Settings.App.ANYLIST).openInApp.equals("In AnyList öffnen");
     }
 
     /** The answer, read: what the plugin has no use for is passed over, and a recipe with no name or a twin's id is not a recipe. */

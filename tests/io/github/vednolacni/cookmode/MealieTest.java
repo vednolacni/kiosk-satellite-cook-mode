@@ -152,8 +152,12 @@ public final class MealieTest {
     static void words() {
         Strings english = Strings.of("English", Settings.App.MEALIE);
         Strings slovenian = Strings.of("Slovenščina", Settings.App.MEALIE);
+        Strings german = Strings.of("Deutsch", Settings.App.MEALIE);
         assert "Open in Mealie".equals(english.openInApp) && "Recently made".equals(english.recent) && "Prep and cook".equals(english.prep);
         assert "Odpri v Mealieju".equals(slovenian.openInApp) && "Nedavno skuhano".equals(slovenian.recent) && "Zabeleži v Mealieju kot skuhano".equals(slovenian.logCooked);
+        assert "In Mealie öffnen".equals(german.openInApp) && "Zuletzt gekocht".equals(german.recent) && "Vorbereitung und Kochen".equals(german.prep);
+        assert german.language == Language.GERMAN && german.decimalComma && "Abendessen".equals(german.slot("dinner"));
+        assert "Mealie hat den API-Token abgelehnt. Erstelle unter deinem Profil > API-Tokens einen neuen.".equals(german.problemAuth);
         assert english.problemAuth.equals("Mealie refused the API token. Create a new one under your profile > API Tokens.") : english.problemAuth;
         assert slovenian.problemNotApi.equals("Ta naslov ne vodi do Mealiejevega API-ja. Morda je pred njim prijavna stran.") : slovenian.problemNotApi;
         // Mealie's tokens have no scopes, so a refused record is about the user's rights.
@@ -310,6 +314,7 @@ public final class MealieTest {
             // Plurals only for more than one, as Mealie writes them, a food's only by itself, and a decimal comma and
             // fractions of the plugin's own. A unit with only a plural abbreviation keeps it.
             assert "2 tablespoons paprika".equals(list.get(3).line(2, Language.ENGLISH)) && "½ tablespoon paprika".equals(list.get(3).line(0.5, Language.ENGLISH)) : list.get(3).line(0.5, Language.ENGLISH);
+            assert "2 tablespoons paprika".equals(list.get(3).line(2, Language.GERMAN)) && "½ tablespoon paprika".equals(list.get(3).line(0.5, Language.GERMAN));
             assert "1 čebula".equals(list.get(2).line(1.0 / 3, Language.SLOVENIAN)) && "1200 g goveje meso, na kocke".equals(list.get(1).line(1.5, Language.SLOVENIAN)) && "1½ čebule".equals(list.get(2).line(0.5, Language.SLOVENIAN));
             assert "1 clove česen".equals(list.get(9).line(1.0 / 3, Language.ENGLISH)) && "4½ 7-spice blend".equals(list.get(8).line(2.25, Language.SLOVENIAN));
             assert list.get(0).header && list.get(6).header && !list.get(4).hasAmount() && "".equals(list.get(5).measure(1, Language.ENGLISH)) && list.get(8).hasAmount();

@@ -179,7 +179,8 @@
         "Auto",
         "English",
         "Slovenščina",
-        "Français"
+        "Français",
+        "Deutsch"
       ],
       "group": "Cooking",
       "description": "Auto follows the device language."
