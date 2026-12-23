@@ -29,12 +29,12 @@ public final class CardDataTest {
     static void words() {
         Map<String, Object> english = CardData.words(Strings.ENGLISH);
         assert english.keySet().equals(new HashSet<>(Arrays.asList("cooking", "idle", "timers", "no_timers", "time_up", "paused", "stop", "minute"))) : english;
-        for (Strings strings : Arrays.asList(Strings.ENGLISH, Strings.SLOVENIAN, Strings.FRENCH)) {
+        for (Strings strings : Arrays.asList(Strings.ENGLISH, Strings.SLOVENIAN, Strings.FRENCH, Strings.GERMAN)) {
             Map<String, Object> words = CardData.words(strings);
             assert words.keySet().equals(english.keySet()) : words;
             for (Map.Entry<String, Object> word : words.entrySet()) {
                 assert word.getValue() instanceof String && !((String) word.getValue()).trim().isEmpty() : word;
-                // A minute is written the same in all three. Every other word is the language's own.
+                // A minute is written the same in all of them. Every other word is the language's own.
                 boolean same = strings == Strings.ENGLISH || word.getKey().equals("minute");
                 assert same == word.getValue().equals(english.get(word.getKey())) : word;
             }

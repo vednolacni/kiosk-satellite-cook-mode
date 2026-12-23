@@ -132,7 +132,7 @@ public final class ManifestTest {
         // so there the view's header has none, which the views tests check.
         assert !Boolean.TRUE.equals(action.get("primary"));
         for (String tab : Arrays.asList(Cook.TAB_TODAY, Cook.TAB_COOKING)) assert VIEW_ID.matcher(tab).matches() : tab;
-        for (Strings strings : Arrays.asList(Strings.ENGLISH, Strings.SLOVENIAN, Strings.FRENCH)) {
+        for (Strings strings : Arrays.asList(Strings.ENGLISH, Strings.SLOVENIAN, Strings.FRENCH, Strings.GERMAN)) {
             for (String label : Arrays.asList(strings.today, strings.recipes, strings.cooking, strings.timers)) assert !label.isEmpty() && label.length() <= 32 : label;
         }
     }

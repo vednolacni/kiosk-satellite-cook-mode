@@ -15,10 +15,10 @@ public final class LanguageTest {
         servings();
         units();
         keypad();
-        german();
-        germanUnits();
         french();
         frenchUnits();
+        german();
+        germanUnits();
         words();
         System.out.println("LanguageTest passed");
     }
@@ -41,51 +41,6 @@ public final class LanguageTest {
         assert "1 porcijo".equals(Strings.ENGLISH.servingsFor(1, "porcija")) && "1 porcijo".equals(Strings.FRENCH.servingsFor(1, "porcija")) && "1 porcijo".equals(Strings.SLOVENIAN.servingsFor(1, "porcija"));
         assert "2 porciji".equals(Strings.ENGLISH.servingsFor(2, "porciji")) && "1 porcija".equals(Strings.ENGLISH.servings(1, "porcija"));
         assert "12,5 porcije".equals(Strings.SLOVENIAN.servings(12.5, "")) && "12.5 servings".equals(Strings.ENGLISH.servings(12.5, ""));
-    }
-
-    static void german() {
-        Strings german = Strings.GERMAN;
-        assert german.language == Language.GERMAN && german.decimalComma && !Strings.ENGLISH.decimalComma;
-        String[] expected = {"0 Portionen", "½ Portionen", "1 Portion", "1½ Portionen", "2 Portionen", "5 Portionen", "101 Portionen", "12,5 Portionen"};
-        double[] counts = {0, 0.5, 1, 1.5, 2, 5, 101, 12.5};
-        for (int i = 0; i < counts.length; i++) assert expected[i].equals(german.servings(counts[i], "")) : german.servings(counts[i], "");
-        assert "1 Stück".equals(german.servings(1, "Stück")) && "2 Stück".equals(german.servingsFor(2, "Stück"));
-        assert "QWERTZUIOPÜ|ASDFGHJKLÖÄ|YXCVBNM".equals(rows(Language.GERMAN)) : rows(Language.GERMAN);
-        assert Language.of("Deutsch", "en") == Language.GERMAN && Language.of("Auto", "de") == Language.GERMAN;
-        assert Language.of("Auto", "de-AT") == Language.ENGLISH;
-        assert Strings.of("Deutsch", Settings.App.TANDOOR) == Strings.GERMAN;
-        assert "Heute".equals(german.day(java.time.LocalDate.of(2026, 10, 28), java.time.LocalDate.of(2026, 10, 28)));
-        assert "Morgen".equals(german.day(java.time.LocalDate.of(2026, 10, 29), java.time.LocalDate.of(2026, 10, 28)));
-        assert "Mittwoch, 28. Oktober".equals(german.date(java.time.LocalDate.of(2026, 10, 28)));
-        assert Locale.GERMAN.equals(german.voiceLocale());
-    }
-
-    @SuppressWarnings("unchecked")
-    static void germanUnits() throws Exception {
-        Field table = Units.class.getDeclaredField("MEASURES");
-        table.setAccessible(true);
-        List<String> ids = new ArrayList<>();
-        for (String[] row : (String[][]) table.get(null)) {
-            assert row.length == 12 : row[0];
-            for (String name : row) assert !name.isEmpty() && name.equals(name.trim()) : row[0];
-            ids.add(row[0]);
-        }
-        Collections.sort(ids);
-        double[] counts = {0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 11, 12, 21, 22, 101, 102, 103, 111, 2.5, 12.5};
-        StringBuilder all = new StringBuilder();
-        for (String id : ids) {
-            for (double count : counts) all.append(Units.name(id, count, Amounts.format(count, true), Language.GERMAN)).append('|');
-        }
-        for (String id : new String[] {"to_taste", "to_serve", "for_garnish", "optional"}) all.append(Units.words(id, Language.GERMAN)).append('|');
-        assert "4212006dc1c7a09427f4088084b4409806f9dc8b9fe9ee4a9762ca4895363836".equals(sha256(all.toString())) : sha256(all.toString());
-
-        assert "Tasse".equals(Units.name("cup", 1, "1", Language.GERMAN)) && "Tassen".equals(Units.name("cup", 2, "2", Language.GERMAN));
-        assert "Gläser".equals(Units.name("glass", 2, "2", Language.GERMAN)) && "Zehe".equals(Units.name("clove", 1, "1", Language.GERMAN));
-        assert "nach Geschmack".equals(Units.words("to_taste", Language.GERMAN)) && "zum Servieren".equals(Units.words("to_serve", Language.GERMAN));
-        Recipe.Ingredient oil = new Recipe.Ingredient(false, 2, "", "", "Öl", "", "", "Öl", "tablespoon");
-        assert "2 EL".equals(oil.measure(1, Language.GERMAN)) && "1 EL Öl".equals(oil.line(0.5, Language.GERMAN));
-        Recipe.Ingredient salt = new Recipe.Ingredient(false, Double.NaN, "", "", "Salz", "", "", "Salz", "to_taste");
-        assert "Salz, nach Geschmack".equals(salt.line(1, Language.GERMAN));
     }
 
     @SuppressWarnings("unchecked")
@@ -183,11 +138,78 @@ public final class LanguageTest {
         assert "poivre, pincée".equals(pinch.line(1, french)) : pinch.line(1, french);
     }
 
+    /** German: a part of one is one, as in ½ Portion, and everything above one is more. */
+    static void german() {
+        Strings german = Strings.GERMAN;
+        assert german.language == Language.GERMAN && german.decimalComma;
+        String[] expected = {"0 Portionen", "½ Portion", "¾ Portion", "1 Portion", "1½ Portionen", "2 Portionen", "5 Portionen", "12 Portionen", "12,5 Portionen", "101 Portionen"};
+        double[] counts = {0, 0.5, 0.75, 1, 1.5, 2, 5, 12, 12.5, 101};
+        for (int i = 0; i < counts.length; i++) assert expected[i].equals(german.servings(counts[i], "")) : german.servings(counts[i], "");
+        // As the shown amount rounds: both of these read 1.
+        assert "1 Portion".equals(german.servings(0.999, "")) && "1 Portion".equals(german.servings(1.002, ""));
+        assert "1 Stück".equals(german.servings(1, "Stück")) && "2 Stück".equals(german.servingsFor(2, "Stück")) && "1 Portion".equals(german.servingsFor(1, ""));
+        assert "QWERTZUIOPÜ|ASDFGHJKLÖÄ|YXCVBNMß".equals(rows(Language.GERMAN)) : rows(Language.GERMAN);
+        assert Language.of("Deutsch", "en") == Language.GERMAN && Language.of("Auto", "de") == Language.GERMAN && Language.of(null, "de") == Language.GERMAN;
+        assert Language.of("English", "de") == Language.ENGLISH && Language.of("Slovenščina", "de") == Language.SLOVENIAN && Language.of("Français", "de") == Language.FRENCH;
+        Locale device = Locale.getDefault();
+        try {
+            // A tablet from Austria or Switzerland speaks German too.
+            for (String country : new String[] {"DE", "AT", "CH"}) {
+                Locale.setDefault(new Locale("de", country));
+                assert Strings.of("Auto", Settings.App.TANDOOR) == Strings.GERMAN && Strings.of("English", Settings.App.TANDOOR) == Strings.ENGLISH : country;
+            }
+        } finally {
+            Locale.setDefault(device);
+        }
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 10, 28);
+        assert "Heute".equals(german.day(today, today)) && "Morgen".equals(german.day(today.plusDays(1), today));
+        assert "Mittwoch, 28. Oktober".equals(german.date(today)) : german.date(today);
+        assert Locale.GERMAN.equals(german.voiceLocale());
+    }
+
+    /** German names the units Norish keeps as ids, one up to one and more above it, and many the same in both. */
+    @SuppressWarnings("unchecked")
+    static void germanUnits() throws Exception {
+        Language german = Language.GERMAN;
+        assert "EL".equals(Units.name("tablespoon", 1, "1", german)) && "EL".equals(Units.name("tablespoon", 3, "3", german)) && "TL".equals(Units.name("teaspoon", 0.5, "½", german));
+        assert "Tasse".equals(Units.name("cup", 0.5, "½", german)) && "Tasse".equals(Units.name("cup", 1, "1", german)) && "Tassen".equals(Units.name("cup", 1.5, "1½", german)) && "Tassen".equals(Units.name("cup", 2, "2", german));
+        assert "Tasse".equals(Units.name("cup", 1.002, "1", german)) && "Tassen".equals(Units.name("cup", 101, "101", german));
+        assert "Glas".equals(Units.name("glass", 1, "1", german)) && "Gläser".equals(Units.name("glass", 2, "2", german));
+        assert "Zehe".equals(Units.name("clove", 1, "1", german)) && "Zehen".equals(Units.name("clove", 3, "3", german));
+        // After a number these have no plural: 2 Bund Petersilie, 3 Handvoll Spinat, 2 Stück, 2 Dutzend.
+        for (String id : new String[] {"bunch", "handful", "piece", "dozen", "gram"}) assert Units.name(id, 1, "1", german).equals(Units.name(id, 2, "2", german)) : id;
+        assert "Bund".equals(Units.name("bunch", 2, "2", german)) && "Handvoll".equals(Units.name("handful", 3, "3", german)) && "Stück".equals(Units.name("piece", 2, "2", german));
+        assert "gehäufter EL".equals(Units.name("heaping_tablespoon", 1, "1", german)) && "gehäufte EL".equals(Units.name("heaping_tablespoon", 2, "2", german));
+        assert "nach Geschmack".equals(Units.words("to_taste", german)) && "zum Servieren".equals(Units.words("to_serve", german)) && "zum Garnieren".equals(Units.words("for_garnish", german)) && "".equals(Units.words("cup", german));
+        // Every unit in one digest, so a changed word anywhere shows.
+        Field table = Units.class.getDeclaredField("MEASURES");
+        table.setAccessible(true);
+        List<String> ids = new ArrayList<>();
+        for (String[] row : (String[][]) table.get(null)) ids.add(row[0]);
+        Collections.sort(ids);
+        double[] counts = {0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 11, 12, 21, 22, 101, 102, 103, 111, 2.5, 12.5};
+        StringBuilder all = new StringBuilder();
+        for (String id : ids) {
+            for (double count : counts) all.append(Units.name(id, count, Amounts.format(count, true), german)).append('|');
+        }
+        for (String id : new String[] {"to_taste", "to_serve", "for_garnish", "optional"}) all.append(Units.words(id, german)).append('|');
+        assert "4212006dc1c7a09427f4088084b4409806f9dc8b9fe9ee4a9762ca4895363836".equals(sha256(all.toString())) : sha256(all.toString());
+        // As Ingredient writes them, with the amount in German.
+        Recipe.Ingredient oil = new Recipe.Ingredient(false, 2, "", "", "Öl", "", "", "Öl", "tablespoon");
+        assert "2 EL".equals(oil.measure(1, german)) && "1 EL Öl".equals(oil.line(0.5, german)) && "½ EL Öl".equals(oil.line(0.25, german)) && "2 tbsp Öl".equals(oil.line(1, Language.ENGLISH));
+        Recipe.Ingredient flour = new Recipe.Ingredient(false, 1, "", "", "Mehl", "", "", "Mehl", "cup");
+        assert "½ Tasse Mehl".equals(flour.line(0.5, german)) && "1½ Tassen Mehl".equals(flour.line(1.5, german)) && "12,5 Tassen Mehl".equals(flour.line(12.5, german)) : flour.line(12.5, german);
+        Recipe.Ingredient salt = new Recipe.Ingredient(false, Double.NaN, "", "", "Salz", "", "", "Salz", "to_taste");
+        assert "Salz, nach Geschmack".equals(salt.line(1, german)) : salt.line(1, german);
+        Recipe.Ingredient pepper = new Recipe.Ingredient(false, Double.NaN, "", "", "Pfeffer", "", "", "Pfeffer", "pinch");
+        assert "Pfeffer, Prise".equals(pepper.line(1, german)) : pepper.line(1, german);
+    }
+
     /** Every app's words in every language are complete, say the same things to fill in, and leave no braces behind. */
     static void words() throws Exception {
         for (Settings.App app : Settings.App.values()) {
             Strings english = Strings.of("English", app);
-            for (String language : new String[] {"Slovenščina", "Français", "Deutsch"}) {
+            for (String language : new String[] {"English", "Slovenščina", "Français", "Deutsch"}) {
                 Strings other = Strings.of(language, app);
                 for (java.lang.reflect.Field field : Strings.class.getDeclaredFields()) {
                     if (field.getType() != String.class || java.lang.reflect.Modifier.isStatic(field.getModifiers()) || java.lang.reflect.Modifier.isPrivate(field.getModifiers())) continue;
@@ -208,6 +230,12 @@ public final class LanguageTest {
         assert "V nastavitvah vtičnika vpiši e-naslov in geslo za AnyList.".equals(Strings.of("Slovenščina", Settings.App.ANYLIST).notConfigured);
         assert "Saisissez l’adresse e-mail et le mot de passe d’AnyList dans les réglages du plugin.".equals(Strings.of("Français", Settings.App.ANYLIST).notConfigured);
         assert "Lege die AnyList-E-Mail-Adresse und das Passwort in den Plugin-Einstellungen fest.".equals(Strings.of("Deutsch", Settings.App.ANYLIST).notConfigured);
+        assert "AnyList hat die E-Mail-Adresse oder das Passwort abgelehnt. Überprüfe beides unter Recipe server in den Plugin-Einstellungen.".equals(Strings.of("Deutsch", Settings.App.ANYLIST).problemAuth);
+        // In German the key is a Token for Tandoor and Mealie and a Schlüssel for Norish.
+        assert "Tandoor hat den API-Token abgelehnt. Erstelle unter Einstellungen > API einen neuen.".equals(Strings.GERMAN.problemAuth) : Strings.GERMAN.problemAuth;
+        assert "Lege die Serveradresse und den API-Schlüssel in den Plugin-Einstellungen fest.".equals(Strings.of("Deutsch", Settings.App.NORISH).notConfigured);
+        assert "Dieses Rezept ist privat und wurde nicht mit dem Benutzer des Tokens geteilt.".equals(Strings.GERMAN.problemPrivate) && "Dieses Rezept ist privat und wurde nicht mit dem Benutzer des API-Schlüssels geteilt.".equals(Strings.of("Deutsch", Settings.App.NORISH).problemPrivate);
+        assert "In Tandoor als gekocht markieren".equals(Strings.GERMAN.logCooked) && "In Tandoor als gekocht markiert.".equals(Strings.GERMAN.logged) && "Zuletzt geöffnet".equals(Strings.GERMAN.recent);
         assert "AnyList je zavrnil e-naslov ali geslo. Preveri oba v nastavitvah vtičnika, pod Recipe server.".equals(Strings.of("Slovenščina", Settings.App.ANYLIST).problemAuth);
         assert "AnyList a refusé l’adresse e-mail ou le mot de passe. Vérifiez-les dans les réglages du plugin, sous Recipe server.".equals(Strings.of("Français", Settings.App.ANYLIST).problemAuth);
         assert "Les plus récentes".equals(Strings.of("Français", Settings.App.ANYLIST).recent);
@@ -215,10 +243,7 @@ public final class LanguageTest {
         assert "Mercredi 28 octobre".equals(Strings.FRENCH.date(java.time.LocalDate.of(2026, 10, 28)));
         assert "Aujourd’hui".equals(Strings.FRENCH.day(java.time.LocalDate.of(2026, 10, 28), java.time.LocalDate.of(2026, 10, 28)));
         assert Locale.FRENCH.equals(Strings.FRENCH.voiceLocale());
-        assert "Abendessen".equals(Strings.of("Deutsch", Settings.App.NORISH).slot("Dinner"));
-        assert "Abendessen".equals(Strings.of("Deutsch", Settings.App.MEALIE).slot("dinner"));
-        assert "Mittwoch, 28. Oktober".equals(Strings.GERMAN.date(java.time.LocalDate.of(2026, 10, 28)));
-        assert Locale.GERMAN.equals(Strings.GERMAN.voiceLocale());
+        assert "Abendessen".equals(Strings.of("Deutsch", Settings.App.NORISH).slot("Dinner")) && "Abendessen".equals(Strings.of("Deutsch", Settings.App.MEALIE).slot("dinner")) && "Dinner".equals(Strings.GERMAN.slot("Dinner"));
     }
 
     /** The % places a text fills in, in order: %s, %d. */

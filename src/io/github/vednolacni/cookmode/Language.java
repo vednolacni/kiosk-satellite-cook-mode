@@ -55,7 +55,8 @@ enum Language {
             if (hundred == 3 || hundred == 4) return "porcije";
             return "porcij";
         }
-        if (this == GERMAN) return whole && n == 1 ? "Portion" : "Portionen";
+        // German counts a part of one as one: ½ Portion, but 1½ Portionen and 0 Portionen.
+        if (this == GERMAN) return count > 0 && count < 1 || Amounts.format(count).equals("1") ? "Portion" : "Portionen";
         return whole && n == 1 ? "serving" : "servings";
     }
 
@@ -63,7 +64,7 @@ enum Language {
     int unitForm(double amount, String shown) {
         if (this == SLOVENIAN) return Units.slovenianForm(shown);
         if (this == FRENCH) return amount < 2 && !shown.equals("2") ? 0 : 1;
-        if (this == GERMAN) return amount < 1 || shown.equals("1") ? 0 : 1;
+        // English and German: ½ cup and ½ Tasse, 1½ cups and 1½ Tassen.
         return amount < 1 || shown.equals("1") ? 0 : 1;
     }
 
@@ -79,7 +80,6 @@ enum Language {
             {"A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"},
             {"Y", "X", "C", "V", "B", "N", "M", "ß"},
         };
-
         // The accented letters French writes, so a search for "crème" or "façon" needs no other keyboard. The eleven keys of
         // the first two rows are the width the third row and the erase key fill.
         static final String[][] AZERTY = {

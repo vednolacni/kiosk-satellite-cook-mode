@@ -475,7 +475,8 @@ public final class TextTest {
         // The words are read by position, so the last ones show that every language kept their order.
         assert "Delete".equals(Strings.ENGLISH.erase) && "More servings".equals(Strings.ENGLISH.moreServings) && "Start timer 5 min".equals(String.format(Strings.ENGLISH.startTimer, "5 min"));
         assert "Izbriši".equals(Strings.SLOVENIAN.erase) && "Manj porcij".equals(Strings.SLOVENIAN.fewerServings) && "Zaženi časovnik %s".equals(Strings.SLOVENIAN.startTimer);
-        assert "Back to the recipes".equals(Strings.ENGLISH.backToRecipes) && "Nazaj na recepte".equals(Strings.SLOVENIAN.backToRecipes) && "Retour aux recettes".equals(Strings.FRENCH.backToRecipes);
+        assert "Back to the recipes".equals(Strings.ENGLISH.backToRecipes) && "Nazaj na recepte".equals(Strings.SLOVENIAN.backToRecipes) && "Retour aux recettes".equals(Strings.FRENCH.backToRecipes) && "Zurück zu den Rezepten".equals(Strings.GERMAN.backToRecipes);
+        assert "Löschen".equals(Strings.GERMAN.erase) && "Weniger Portionen".equals(Strings.GERMAN.fewerServings) && "Timer %s starten".equals(Strings.GERMAN.startTimer);
         // The last of them is still followed by the meal slots, which a Norish names from the end of the list.
         assert "Dessert".equals(Strings.of("English", Settings.App.MEALIE).slot("dessert")) && "Prigrizek".equals(Strings.of("Slovenščina", Settings.App.NORISH).slot("Snack")) && "Petit-déjeuner".equals(Strings.of("Français", Settings.App.NORISH).slot("Breakfast"));
         assert "1 porcijo".equals(Strings.SLOVENIAN.servingsFor(1, "")) && "2 porciji".equals(Strings.SLOVENIAN.servingsFor(2, "")) && "1 serving".equals(Strings.ENGLISH.servingsFor(1, ""));

@@ -183,6 +183,7 @@ final class Strings {
         "Petit-déjeuner", "Déjeuner", "Dîner", "Collation", "Accompagnement", "Boisson", "Dessert",
     };
 
+    /** German. A Token and a Schlüssel are both masculine, so only the genitive, "{key's}", is filled in with its article. */
     private static final String[] GERMAN_WORDS = {
         "Heute", "Morgen", "Essensplan", "Für heute ist nichts geplant.", "Rezepte", "Rezepte suchen", "{recent}", "Alle",
         "Mehr laden", "Keine Rezepte gefunden.", "Erneut versuchen", "{setup}",
@@ -236,6 +237,7 @@ final class Strings {
         words.put("{read only}", mealie ? "Mealie does not let the token's user change this recipe, so it cannot record the meal."
             : "The API {key} can only read, so {app} cannot record this.");
         words.put("{app}", app.title);
+        words.put("{in app}", "in " + app.title);
         words.put("{app's}", app.title + "'s");
         // AnyList has a password, but the texts these words fill in are not shown with it.
         words.put("{key}", norish ? "key" : "token");
@@ -306,12 +308,10 @@ final class Strings {
         boolean anylist = app == Settings.App.ANYLIST;
         Map<String, String> words = new LinkedHashMap<>();
         words.put("{setup}", anylist ? "Lege die AnyList-E-Mail-Adresse und das Passwort in den Plugin-Einstellungen fest." : "Lege die Serveradresse und den API-{key} in den Plugin-Einstellungen fest.");
-        words.put("{refused}", anylist ? "{app} hat die E-Mail-Adresse oder das Passwort abgelehnt. Überprüfe beides unter Recipe Server in den Plugin-Einstellungen." : "{app} hat den API-{key} abgelehnt. {new key}");
+        words.put("{refused}", anylist ? "{app} hat die E-Mail-Adresse oder das Passwort abgelehnt. Überprüfe beides unter Recipe server in den Plugin-Einstellungen." : "{app} hat den API-{key} abgelehnt. {new key}");
         words.put("{read only}", mealie ? "Mealie erlaubt es dem Benutzer dieses Tokens nicht, das Rezept zu ändern. Daher kann die Mahlzeit nicht als gekocht markiert werden."
             : "Der API-{key} verfügt nur über Leserechte. Daher kann {app} diesen Vorgang nicht aufzeichnen.");
         words.put("{app}", app.title);
-        words.put("{in app}", "in " + app.title);
-        words.put("{app's}", "von " + app.title);
         words.put("{key}", norish ? "Schlüssel" : "Token");
         words.put("{key's}", norish ? "des API-Schlüssels" : "des Tokens");
         words.put("{new key}", norish ? "Erstelle unter Einstellungen > Benutzer > API-Schlüssel einen neuen."

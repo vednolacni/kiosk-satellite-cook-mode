@@ -332,6 +332,18 @@ public final class ViewsTest {
         walk("android8", true, "English");
     }
 
+    // The languages with the longest words, on the screen with the least room for them. Every page is checked for words cut short.
+
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void cookingInGermanOnASmallTablet() {
+        walk("small-de", true, "Deutsch");
+    }
+
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void cookingInFrenchOnASmallTablet() {
+        walk("small-fr", true, "Français");
+    }
+
     private View mainView() {
         return kioskView != null ? kioskView : host.overlays.get(Cook.MAIN).view;
     }
@@ -2577,12 +2589,60 @@ public final class ViewsTest {
 
     /**
      * Every text on the main view reads on what is under it: 4.5:1, or 3:1 for large text, which is 24 sp, or 18.66 sp at
-     * weight 700. A guard against a color that passes in one look or theme and fails in another.
+     * weight 700. A guard against a color that passes in one look or theme and fails in another. And none of the panel's
+     * own words is cut short, which one language's words can be where another's fit.
      */
     private void assertReadable(String where) {
         List<String> failed = new ArrayList<>();
         readable(mainView(), failed);
         assertTrue(prefix + "-" + where + " has text too faint to read: " + failed, failed.isEmpty());
+        List<String> cut = new ArrayList<>();
+        cutShort(mainView(), ownWords(s), cut);
+        assertTrue(prefix + "-" + where + " has words cut short: " + cut, cut.isEmpty());
+    }
+
+    /** What the panel says itself. A name or a number stands where a text leaves a place for one. */
+    private static List<Pattern> ownWords(Strings strings) {
+        List<Pattern> own = new ArrayList<>();
+        for (java.lang.reflect.Field field : Strings.class.getDeclaredFields()) {
+            int modifiers = field.getModifiers();
+            if (field.getType() != String.class || java.lang.reflect.Modifier.isStatic(modifiers) || java.lang.reflect.Modifier.isPrivate(modifiers)) continue;
+            try {
+                String words = (String) field.get(strings);
+                own.add(Pattern.compile("\\Q" + words.replaceAll("%[sd]", "\\\\E.*\\\\Q") + "\\E", Pattern.DOTALL));
+            } catch (IllegalAccessException impossible) {
+                throw new AssertionError(impossible);
+            }
+        }
+        assertTrue("the panel's words were found", own.size() > 60);
+        return own;
+    }
+
+    /** The panel's own words that end early, or that break inside a word. A recipe's may be cut, since they can be any length. */
+    private static void cutShort(View view, List<Pattern> own, List<String> cut) {
+        if (view.getVisibility() != View.VISIBLE) return;
+        if (view instanceof TextView && view.getWidth() > 0 && ((TextView) view).getLayout() != null) {
+            TextView label = (TextView) view;
+            CharSequence words = label.getText();
+            boolean ours = false;
+            for (Pattern each : own) ours |= each.matcher(words).matches();
+            if (ours) {
+                Layout layout = label.getLayout();
+                int lines = layout.getLineCount();
+                boolean early = label.getMaxLines() > 0 && lines > label.getMaxLines();
+                boolean broken = false;
+                for (int line = 0; line < lines; line++) {
+                    early |= layout.getEllipsisCount(line) > 0;
+                    int end = layout.getLineEnd(line);
+                    broken |= line < lines - 1 && Character.isLetterOrDigit(words.charAt(end - 1)) && Character.isLetterOrDigit(words.charAt(end));
+                }
+                if (early || broken) cut.add("\"" + words + "\"" + (early ? " ends early" : " breaks inside a word") + " at " + label.getWidth() + " px");
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) cutShort(group.getChildAt(i), own, cut);
+        }
     }
 
     private static void readable(View view, List<String> failed) {
@@ -3103,6 +3163,15 @@ public final class ViewsTest {
     /** On a screen as narrow as a phone's the tools do not fit beside Next, which then stands under them. */
     @Test @Config(qualifiers = "w360dp-h720dp-port-xhdpi")
     public void aNarrowScreenHasRoomForEveryTool() {
+        everyToolOnANarrowScreen("", "Slovenščina");
+    }
+
+    @Test @Config(qualifiers = "w360dp-h720dp-port-xhdpi")
+    public void aNarrowScreenHasRoomForEveryToolInGerman() {
+        everyToolOnANarrowScreen("-de", "Deutsch");
+    }
+
+    private void everyToolOnANarrowScreen(String shots, String language) {
         for (boolean all : new boolean[] {true, false}) {
             if (cook != null) {
                 host.overlays.clear();
@@ -3110,9 +3179,9 @@ public final class ViewsTest {
                 cook.stop();
                 idle();
             }
-            Map<String, Object> values = all ? onOnePage("Slovenščina") : settings("Slovenščina");
+            Map<String, Object> values = all ? onOnePage(language) : settings(language);
             values.put("readAloud", "Tablet voice");
-            begin(all ? "narrow-all" : "narrow-one", true, values);
+            begin((all ? "narrow-all" : "narrow-one") + shots, true, values);
             startGoulash();
             shot("step");
             assertReadable("step");
@@ -3817,7 +3886,16 @@ public final class ViewsTest {
 
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi", fontScale = 1.3f)
     public void theDockFitsLargerText() {
-        begin("dock-large-text", true, settings("Slovenščina"));
+        largerTextInTheDock("dock-large-text", "Slovenščina");
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi", fontScale = 1.3f)
+    public void theDockFitsLargerTextInGerman() {
+        largerTextInTheDock("dock-large-text-de", "Deutsch");
+    }
+
+    private void largerTextInTheDock(String shots, String language) {
+        begin(shots, true, settings(language));
         open();
         cook.startTimer("Pečenka", 5400);
         cook.startTimer("Riž", 6000);
@@ -3833,6 +3911,9 @@ public final class ViewsTest {
         TextView stop = find(s.stop);
         assertTrue("Stop is inside the dock", stop.getTop() >= 0 && stop.getBottom() <= dock.getHeight());
         shot("dock-ringing");
+        List<String> cut = new ArrayList<>();
+        cutShort(dock, ownWords(s), cut);
+        assertTrue("words cut short in the dock: " + cut, cut.isEmpty());
     }
 
     /** A timer left running in one recipe names that recipe while another is cooked, on the strip, in the sheet and in the dock. */
