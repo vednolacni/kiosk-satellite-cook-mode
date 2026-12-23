@@ -154,7 +154,7 @@ public final class MealieTest {
         Strings slovenian = Strings.of("Slovenščina", Settings.App.MEALIE);
         Strings german = Strings.of("Deutsch", Settings.App.MEALIE);
         assert "Open in Mealie".equals(english.openInApp) && "Recently made".equals(english.recent) && "Prep and cook".equals(english.prep);
-        assert "Odpri v Mealieju".equals(slovenian.openInApp) && "Nedavno skuhano".equals(slovenian.recent) && "Zabeleži v Mealieju kot skuhano".equals(slovenian.logCooked);
+        assert "Odpri v Mealieju".equals(slovenian.openInApp) && "Nedavno skuhani".equals(slovenian.recent) && "Zabeleži v Mealieju kot skuhano".equals(slovenian.logCooked);
         assert "In Mealie öffnen".equals(german.openInApp) && "Zuletzt gekocht".equals(german.recent) && "Vorbereitung und Kochen".equals(german.prep);
         assert german.language == Language.GERMAN && german.decimalComma && "Abendessen".equals(german.slot("dinner"));
         assert "Mealie hat den API-Token abgelehnt. Erstelle unter deinem Profil > API-Tokens einen neuen.".equals(german.problemAuth);
@@ -164,7 +164,7 @@ public final class MealieTest {
         assert "Mealie does not let the token's user change this recipe, so it cannot record the meal.".equals(english.problemReadOnly) : english.problemReadOnly;
         assert "Mealie uporabniku tega žetona ne dovoli spreminjati recepta, zato obroka ne more zabeležiti.".equals(slovenian.problemReadOnly) : slovenian.problemReadOnly;
         assert "The API token can only read, so Tandoor cannot record this.".equals(Strings.of("English", Settings.App.TANDOOR).problemReadOnly);
-        assert "API ključ je samo za branje, zato Norish tega ne more zabeležiti.".equals(Strings.of("Slovenščina", Settings.App.NORISH).problemReadOnly);
+        assert "Ključ API je samo za branje, zato Norish tega ne more zabeležiti.".equals(Strings.of("Slovenščina", Settings.App.NORISH).problemReadOnly);
         // Mealie's seven types, named in each language.
         String[] types = {"breakfast", "lunch", "dinner", "side", "snack", "drink", "dessert"};
         List<String> inEnglish = new ArrayList<>();

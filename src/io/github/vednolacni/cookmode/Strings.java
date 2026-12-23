@@ -136,20 +136,20 @@ final class Strings {
         "Sestavine", "{prep}", "Čakanje", "Začni kuhati", "Nadaljuj pri koraku %d", "Odpri {in app}",
         "Ta recept nima korakov.", "Nazaj", "Zapri", "Pripravljeno okoli %s", "Naslednji korak", "Končaj", "Preberi", "Za ta korak",
         "Dober tek!", "Zabeleži {in app} kot skuhano", "Zabeleženo {in app}.", "Nazaj na jedilnik", "Končaj kuhanje",
-        "Časovniki", "Nov časovnik", "Časovnik", "Ustavi", "Premor", "Nadaljuj", "Na pavzi", "Prekliči", "Teče lahko največ 6 časovnikov.", "Čas je potekel", "Kuhanje",
+        "Časovniki", "Nov časovnik", "Časovnik", "Ustavi", "Premor", "Nadaljuj", "V premoru", "Prekliči", "Teče lahko največ 6 časovnikov.", "Čas je potekel", "Kuhanje",
         "{refused}",
         "{app} je zavrnil ta naslov. Uporabi naslov, s katerim ga odpreš v brskalniku.",
         "Strežnik z recepti ni dosegljiv.", "Strežnik z recepti ima težavo.", "Ta recept ni več na voljo.", "Korak", "Nalagam …",
         "Čez noč", "Količine v besedilu veljajo za %s.", "Recept »%s« je pri koraku %d. Zamenjam recept?", "Zamenjaj", "Recept »%s« je pri koraku %d. Končam kuhanje?",
         "{read only}",
         "Ta naslov ne vodi do {app's} API-ja. Morda je pred njim prijavna stran.",
-        "Tablica strežnika s tem imenom ne najde. Android pred različico 12 ne razume imen .local, zato uporabi naslov IP.",
-        "Varna povezava ni uspela. Tablica morda ne zaupa certifikatu ali ne pozna njegove različice TLS.",
+        "Tablica ne najde strežnika s tem imenom. Android pred različico 12 ne razume imen .local, zato uporabi naslov IP.",
+        "Varna povezava ni uspela. Tablica morda ne zaupa certifikatu ali ne podpira različice TLS na strežniku.",
         "Presledek", "Išči",
         "Ta recept je zaseben in ni deljen z uporabnikom tega {key's}.",
-        "{app} temu API {key}u nekaj časa ne odgovarja, ker je poslal preveč zahtev. Vsaka tablica naj ima svoj {key}.",
+        "{app} temu {key}u API nekaj časa ne odgovarja, ker je poslal preveč zahtev. Vsaka tablica naj ima svoj {key}.",
         "{app} deli le jedilnik tega tedna in tega meseca.",
-        "{app} je zavrnil API {key}. Če je prej deloval, počakaj do eno uro: Norish 0.25 zavrne tudi dober {key}, ki je poslal 500 zahtev brez urnega premora. Sicer ustvari novega v Norishu pod Settings > User > API keys.",
+        "{app} je zavrnil {key} API. Če je prej deloval, počakaj do eno uro: Norish 0.25 zavrne tudi veljaven {key}, ki je poslal 500 zahtev brez urnega premora. Sicer ustvari novega v Norishu pod Settings > User > API keys.",
         "Izbriši", "Manj porcij", "Več porcij", "Zaženi časovnik %s", "Nazaj na recepte", "Nič se ne kuha.", "Ni časovnikov.",
         "Zajtrk", "Kosilo", "Večerja", "Prigrizek", "Priloga", "Pijača", "Sladica",
     };
@@ -257,10 +257,10 @@ final class Strings {
         boolean mealie = app == Settings.App.MEALIE;
         boolean anylist = app == Settings.App.ANYLIST;
         Map<String, String> words = new LinkedHashMap<>();
-        words.put("{setup}", anylist ? "V nastavitvah vtičnika vpiši e-naslov in geslo za AnyList." : "V nastavitvah vtičnika vpiši naslov strežnika in API {key}.");
-        words.put("{refused}", anylist ? "{app} je zavrnil e-naslov ali geslo. Preveri oba v nastavitvah vtičnika, pod Recipe server." : "{app} je zavrnil API {key}. {new key}");
+        words.put("{setup}", anylist ? "V nastavitvah vtičnika vpiši e-naslov in geslo za AnyList." : "V nastavitvah vtičnika vpiši naslov strežnika in {key} API.");
+        words.put("{refused}", anylist ? "{app} je zavrnil e-naslov ali geslo. Preveri oba v nastavitvah vtičnika, pod Recipe server." : "{app} je zavrnil {key} API. {new key}");
         words.put("{read only}", mealie ? "Mealie uporabniku tega žetona ne dovoli spreminjati recepta, zato obroka ne more zabeležiti."
-            : "API {key} je samo za branje, zato {app} tega ne more zabeležiti.");
+            : (norish ? "Ključ" : "Žeton") + " API je samo za branje, zato {app} tega ne more zabeležiti.");
         words.put("{app}", app.title);
         words.put("{in app}", norish ? "v Norishu" : mealie ? "v Mealieju" : anylist ? "v AnyListu" : "v Tandoorju");
         words.put("{app's}", norish ? "Norishevega" : mealie ? "Mealiejevega" : anylist ? "AnyListovega" : "Tandoorjevega");
@@ -270,7 +270,7 @@ final class Strings {
         // Slovenian may name them otherwise from one version to the next.
         words.put("{new key}", norish ? "Ustvari novega v Norishu pod Settings > User > API keys." : mealie ? "Ustvari novega v Mealieju pod svojim profilom > API Tokens."
             : "Ustvari novega v Nastavitvah > API.");
-        words.put("{recent}", norish || anylist ? "Najnovejši" : mealie ? "Nedavno skuhano" : "Nazadnje odprti");
+        words.put("{recent}", norish || anylist ? "Najnovejši" : mealie ? "Nedavno skuhani" : "Nazadnje odprti");
         words.put("{prep}", norish || mealie || anylist ? "Priprava in kuhanje" : "Priprava");
         String[] filled = filled(SLOVENIAN_WORDS, words);
         return new Strings(new Locale("sl"), Language.SLOVENIAN, "EEEE, d. MMMM", "EEEE, d. M.", filled, slots(app, filled));

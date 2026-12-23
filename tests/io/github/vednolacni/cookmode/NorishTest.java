@@ -547,19 +547,19 @@ public final class NorishTest {
         assert "Mittagessen".equals(german.slot("Lunch")) && german.language == Language.GERMAN && german.decimalComma;
         assert "Norish hat den API-Schlüssel abgelehnt. Erstelle unter Einstellungen > Benutzer > API-Schlüssel einen neuen.".equals(german.problemAuth);
         assert "Norish refused the API key. Create a new one under Settings > User > API keys.".equals(english.problemAuth);
-        assert "Norish je zavrnil API ključ. Ustvari novega v Norishu pod Settings > User > API keys.".equals(slovenian.problemAuth);
+        assert "Norish je zavrnil ključ API. Ustvari novega v Norishu pod Settings > User > API keys.".equals(slovenian.problemAuth);
         assert "Ta naslov ne vodi do Norishevega API-ja. Morda je pred njim prijavna stran.".equals(slovenian.problemNotApi);
         assert "Newest".equals(english.recent) && "Najnovejši".equals(slovenian.recent) && "Set the server address and the API key in the plugin settings.".equals(english.notConfigured);
         assert "Kosilo".equals(slovenian.slot("Lunch")) && "Lunch".equals(english.slot("Lunch")) && "Brunch".equals(slovenian.slot("Brunch"));
         assert "Norish is not answering this API key for a while, because it made too many requests. Give each tablet its own key.".equals(english.problemLimit);
-        assert "Norish temu API ključu nekaj časa ne odgovarja, ker je poslal preveč zahtev. Vsaka tablica naj ima svoj ključ.".equals(slovenian.problemLimit);
+        assert "Norish temu ključu API nekaj časa ne odgovarja, ker je poslal preveč zahtev. Vsaka tablica naj ima svoj ključ.".equals(slovenian.problemLimit);
         assert "Prep and cook".equals(english.prep) && "Priprava in kuhanje".equals(slovenian.prep) && "Prep".equals(Strings.ENGLISH.prep) && "Priprava".equals(Strings.SLOVENIAN.prep);
         assert "Norish shares only this week and this month of the meal plan.".equals(english.planCut);
         assert "Norish deli le jedilnik tega tedna in tega meseca.".equals(slovenian.planCut);
         // Tandoor's stay as they were.
         assert Strings.of("English", Settings.App.TANDOOR) == Strings.ENGLISH && Strings.of("Slovenščina", Settings.App.TANDOOR) == Strings.SLOVENIAN;
         assert "Open in Tandoor".equals(Strings.ENGLISH.openInApp) && "Recently opened".equals(Strings.ENGLISH.recent) && "Lunch".equals(Strings.SLOVENIAN.slot("Lunch"));
-        assert "Tandoor je zavrnil API žeton. Ustvari novega v Nastavitvah > API.".equals(Strings.SLOVENIAN.problemAuth);
+        assert "Tandoor je zavrnil žeton API. Ustvari novega v Nastavitvah > API.".equals(Strings.SLOVENIAN.problemAuth);
         assert "Ta recept je zaseben in ni deljen z uporabnikom tega žetona.".equals(Strings.SLOVENIAN.problemPrivate);
         assert "Zabeleži v Tandoorju kot skuhano".equals(Strings.SLOVENIAN.logCooked) && "Record in Tandoor as cooked".equals(Strings.ENGLISH.logCooked);
         for (Strings strings : new Strings[] {english, slovenian, german, Strings.ENGLISH, Strings.SLOVENIAN, Strings.GERMAN}) {
