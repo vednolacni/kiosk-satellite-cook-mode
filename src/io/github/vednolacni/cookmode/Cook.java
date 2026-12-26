@@ -1317,11 +1317,14 @@ final class Cook implements Ui.Actions {
     @Override public synchronized void refresh() {
         if (host == null) return;
         if (bannerOwner == Trouble.SHOP) {
-            // Whatever page it is said on, the shopping is what did not work.
+            // Whatever page it is said on, the shopping is what did not work. The first page has a button of its own to read
+            // everything again, which means the plan and the recipes too.
             clearBanner();
             shopping.retry();
-            changed();
-            return;
+            if (page != Model.Page.HOME) {
+                changed();
+                return;
+            }
         }
         clearBanner();
         if (page == Model.Page.RECIPE && recipe == null && !recipeId.isEmpty()) loadRecipe();

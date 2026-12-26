@@ -439,7 +439,7 @@ final class Shopping {
 
     /** Not now, so once more a little later, and after a few times not at all. */
     private void later(Errand errand, String why) {
-        if (++errand.tries > TRIES) fail(errand, no(RecipeSource.SourceException.Kind.NETWORK, "Home Assistant could not be asked for " + settings.todoList + ": " + (why == null ? "no answer" : why) + "."));
+        if (++errand.tries > TRIES) fail(errand, no(RecipeSource.SourceException.Kind.NETWORK, "Home Assistant could not be asked for " + settings.todoList + ": " + (why == null ? "no answer" : why)));
         else scheduler.post(errand.goOn, AGAIN_MS);
     }
 

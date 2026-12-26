@@ -279,6 +279,17 @@ public final class ShoppingTest {
         assert ui.model.banner == null;
         cook.refresh();
         assert host.looks == 1 && !net.queue.isEmpty();
+
+        // One that fails while the first page is up says so there, and to read that page again is about both.
+        open(settings("Tandoor", LIST), CookTest.recipe());
+        cook.shop();
+        host.sent();
+        cook.home();
+        net.queue.clear();
+        host.answers(false, null);
+        assert "The ingredients of Pancakes could not all be put on the shopping list.".equals(ui.model.banner) : ui.model.banner;
+        cook.refresh();
+        assert ui.model.banner == null && host.looks == 2 && host.sent().equals(took("200 g flour, sifted")) && !net.queue.isEmpty();
     }
 
     /** What Home Assistant says of the list before anything is sent, and a kiosk with too much to do. */
@@ -320,11 +331,11 @@ public final class ShoppingTest {
         cook.shop();
         for (int i = 0; i < Shopping.TRIES; i++) ui.run(Shopping.AGAIN_MS);
         assert state() == Shopping.State.ADD && !ui.posted(Shopping.AGAIN_MS) && host.looks == Shopping.TRIES + 1;
-        assert host.status.equals("Home Assistant could not be asked for todo.shopping_list: Kiosk Satellite is not connected to it.") : host.status;
+        assert host.status.equals("Home Assistant could not be asked for todo.shopping_list: Kiosk Satellite is not connected to it") : host.status;
         host.error = "KS could not complete this command";
         cook.shop();
         for (int i = 0; i < Shopping.TRIES; i++) ui.run(Shopping.AGAIN_MS);
-        assert host.status.equals("Home Assistant could not be asked for todo.shopping_list: KS could not complete this command.") : host.status;
+        assert host.status.equals("Home Assistant could not be asked for todo.shopping_list: KS could not complete this command") : host.status;
 
         // KS takes so many calls and no more. One that it refuses goes a little later, and the others after it.
         open(settings("Tandoor", LIST), CookTest.recipe());
