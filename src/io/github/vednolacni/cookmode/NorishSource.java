@@ -30,9 +30,9 @@ import javax.net.ssl.SSLException;
  * and never to the health routes, which need none. Norish's own ways stay here: a key has 500 requests an hour, pictures
  * included, after which Norish answers 429 with the seconds to wait; the plan comes only as this week and this month in
  * the server's time zone; the recipe list pages by offset; a recipe keeps its own ingredient list, for both measuring
- * systems at once, and its steps refer to the lines; and pictures are paths under the server's address, which need the
- * key too. Norish keeps no cook log and no list of what was viewed. 0.25 refuses a key past its limit as if it were
- * wrong, so a refusal of a key that has worked is taken for the limit there.
+ * systems at once, and its steps refer to the lines; pictures are paths under the server's address, which need the key
+ * too; and groceries go on their list one by one. Norish keeps no cook log and no list of what was viewed. 0.25 refuses
+ * a key past its limit as if it were wrong, so a refusal of a key that has worked is taken for the limit there.
  */
 final class NorishSource implements RecipeSource {
     /** Recipes with nutrition data are large. Nothing in this API should come near it. */
@@ -284,10 +284,16 @@ final class NorishSource implements RecipeSource {
         return Math.max(0, Math.min(MINUTES_MOST, Json.integer(value, 0)));
     }
 
-    @Override
-    public Recipe recipe(String id) throws SourceException {
+    /** A recipe's id as it may go in a path. */
+    private static String id(String id) throws SourceException {
         String uuid = id == null ? "" : id.trim();
         if (!ID.matcher(uuid).matches()) throw new SourceException(SourceException.Kind.NOT_FOUND, "Norish has no recipe " + id + ".");
+        return uuid;
+    }
+
+    @Override
+    public Recipe recipe(String id) throws SourceException {
+        String uuid = id(id);
         Map<String, Object> recipe = Json.object(call("GET", "/api/v1/recipes/" + uuid, null));
         List<Map<String, Object>> lines = ordered(recipe.get("recipeIngredients"));
         List<Map<String, Object>> steps = ordered(recipe.get("steps"));
@@ -355,6 +361,52 @@ final class NorishSource implements RecipeSource {
             Json.number(recipe.get("servings"), 0), "", working, waiting, base + "/recipes/" + uuid, Json.text(recipe.get("url")), method, list);
     }
 
+    /** Norish has one list of groceries. Its stores are parts of that. */
+    @Override
+    public List<ShoppingList> shoppingLists() {
+        return Collections.singletonList(ShoppingList.ONLY);
+    }
+
+    /** A grocery is known by its name. */
+    @Override
+    public boolean takes(Recipe.Ingredient line) {
+        return !line.food.trim().isEmpty();
+    }
+
+    /**
+     * Norish takes the groceries one by one, and from 0.26 adds each to the one of that name on its list. The recipe is
+     * read first, so its lines as they are now count, in the measuring system that they are shown in. Each goes with its
+     * unit as Norish keeps it, and of a range, such as 1 to 2 tbsp in 0.28, the upper amount, as when Norish adds it.
+     * Its own button also leaves out what is in the Pantry, but a recipe does not say what that is.
+     */
+    @Override
+    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+        Map<String, Object> recipe = Json.object(call("GET", "/api/v1/recipes/" + id(recipeId), null));
+        List<Map<String, Object>> rows = ordered(recipe.get("recipeIngredients"));
+        String system = system(Json.text(recipe.get("systemUsed")), rows, ordered(recipe.get("steps")));
+        double own = Json.number(recipe.get("servings"), 0);
+        double factor = own > 0 && servings > 0 ? servings / own : 1;
+        List<Recipe.Ingredient> left = new ArrayList<>(without);
+        for (Map<String, Object> row : rows) {
+            if (!system.equals(Json.text(row.get("systemUsed"))) || Json.text(row.get("ingredientName")).trim().startsWith("#")) continue;
+            Recipe.Ingredient line = ingredient(row);
+            if (line.takeFrom(left) || !takes(line)) continue;
+            double amount = Math.max(line.hasAmount() ? line.amount : 0, Json.number(row.get("amountMax"), 0)) * factor;
+            String unit = Json.text(row.get("unit")).trim();
+            Map<String, Object> grocery = new LinkedHashMap<>();
+            grocery.put("name", line.food.trim());
+            grocery.put("unit", unit.isEmpty() ? null : unit);
+            grocery.put("amount", amount > 0 && !Double.isInfinite(amount) ? rounded(amount) : null);
+            call("POST", "/api/v1/groceries", grocery);
+            went.add(line);
+        }
+    }
+
+    /** To four decimals, as Norish rounds. */
+    private static double rounded(double amount) {
+        return BigDecimal.valueOf(amount).setScale(4, RoundingMode.HALF_UP).doubleValue();
+    }
+
     /** A step before its lines are shared out: its title, its words, and the lines it names with the share of each. */
     private static final class Draft {
         final String title;
@@ -404,7 +456,7 @@ final class NorishSource implements RecipeSource {
         boolean all = !(share > 0) || Double.isInfinite(share) || Math.abs(share - 1) < 1e-9 || !line.hasAmount();
         if (all && onlyHere) return line;
         // Norish rounds the share to four decimals before it scales it for the servings.
-        double amount = all ? line.amount : BigDecimal.valueOf(line.amount * share).setScale(4, RoundingMode.HALF_UP).doubleValue();
+        double amount = all ? line.amount : rounded(line.amount * share);
         return new Recipe.Ingredient(false, amount, line.unit, line.unitPlural, line.food, line.foodPlural, line.note, line.raw, line.unitKey);
     }
 
@@ -581,7 +633,7 @@ final class NorishSource implements RecipeSource {
         }
         if (status == 404) {
             // Norish's own 404 names the route it came from. One without a route is for a path it does not have.
-            if (Json.path(error(text), "data", "path") != null) {
+            if (path.startsWith("/api/v1/recipes/") && Json.path(error(text), "data", "path") != null) {
                 throw new SourceException(SourceException.Kind.NOT_FOUND, "Norish has no recipe at " + path + " that the key's user may open.");
             }
             throw new SourceException(SourceException.Kind.NOT_API, "Norish has nothing at " + path + ". Check the address, with Norish's base path if it has one.");

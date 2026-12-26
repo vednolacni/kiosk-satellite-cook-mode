@@ -149,11 +149,106 @@ public final class NorishTest {
             waiting();
             words();
             saved();
+            groceries();
         } finally {
             http.stop(0);
         }
         assert wrong.isEmpty() : wrong;
         System.out.println("NorishTest passed");
+    }
+
+    /** A recipe for the groceries: a heading, a range, units by their id and as typed, a line without a name, two that say the same, and one in the other system. */
+    static final String TESTENINE = "7e000000-0000-4000-8000-000000000002";
+    static final String FOR_GROCERIES = json("{'id':'" + TESTENINE + "','name':'Testenine','servings':2,'systemUsed':'metric','recipeIngredients':["
+        + "{'amount':null,'unit':null,'order':0,'systemUsed':'metric','ingredientName':'## Omaka'},"
+        + "{'amount':400,'unit':'gram','order':1,'systemUsed':'metric','ingredientName':'**pelati**, na kocke'},"
+        + "{'amount':14.1,'unit':'ounce','order':1,'systemUsed':'us','ingredientName':'pelati'},"
+        + "{'amount':1,'amountMax':2,'unit':'tablespoon','order':2,'systemUsed':'metric','ingredientName':'oljčno olje'},"
+        + "{'amount':null,'amountMax':null,'unit':'to_taste','order':3,'systemUsed':'metric','ingredientName':'sol'},"
+        + "{'amount':0.333,'unit':' šopek ','order':4,'systemUsed':'metric','ingredientName':'bazilika'},"
+        + "{'amount':3,'unit':'gram','order':5,'systemUsed':'metric','ingredientName':' '},"
+        + "{'amount':1,'unit':'','order':6,'systemUsed':'metric','ingredientName':'jajce'},"
+        + "{'amount':1,'unit':'','order':7,'systemUsed':'metric','ingredientName':'jajce'}],'steps':[]}");
+    /** How many groceries the key may still add before its hour's requests are used up. */
+    static final java.util.concurrent.atomic.AtomicInteger mayAdd = new java.util.concurrent.atomic.AtomicInteger(1000);
+    /** What was added, as name, unit and amount. */
+    static final List<String> added = Collections.synchronizedList(new ArrayList<String>());
+
+    /** What went on the list, by name. */
+    static List<String> shop(NorishSource norish, String recipe, double servings, List<Recipe.Ingredient> without) throws RecipeSource.SourceException {
+        List<Recipe.Ingredient> went = new ArrayList<>();
+        added.clear();
+        requests.clear();
+        try {
+            norish.shop(norish.shoppingLists().get(0).id, recipe, servings, without, went);
+        } finally {
+            shopped = went;
+        }
+        List<String> names = new ArrayList<>();
+        for (Recipe.Ingredient line : went) names.add(line.food);
+        return names;
+    }
+
+    /** What went on the list the last time, also when it did not all go. */
+    static List<Recipe.Ingredient> shopped;
+
+    static void groceries() throws Exception {
+        final List<Recipe.Ingredient> none = Collections.emptyList();
+        final long[] now = {0};
+        final NorishSource norish = new NorishSource(server + "/norish", KEY, new Http(), () -> now[0]);
+        assert norish.shoppingLists().equals(Collections.singletonList(RecipeSource.ShoppingList.ONLY));
+        List<Recipe.Ingredient> lines = norish.recipe(TESTENINE).ingredients();
+        assert lines.size() == 8 && lines.get(0).header && norish.takes(lines.get(1)) && !norish.takes(lines.get(5)) : lines.size();
+
+        // One by one, for these servings, each with its unit as Norish has it. Of a range the most of it.
+        assert shop(norish, TESTENINE, 3, none).equals(Arrays.asList("pelati, na kocke", "oljčno olje", "sol", "bazilika", "jajce", "jajce")) : added;
+        assert added.equals(Arrays.asList("pelati, na kocke gram 600", "oljčno olje tablespoon 3", "sol to_taste null", "bazilika šopek 0.4995", "jajce null 1.5", "jajce null 1.5")) : added;
+        assert requests.size() == 7 && requests.get(0).startsWith("GET /norish/api/v1/recipes/" + TESTENINE) && requests.get(6).startsWith("POST /norish/api/v1/groceries") : requests;
+        // What is ticked stays off, and of two lines that say the same only as many as were ticked.
+        List<Recipe.Ingredient> have = new ArrayList<>(lines.subList(1, 7));
+        assert shop(norish, TESTENINE, 0, have).equals(Collections.singletonList("jajce")) && added.equals(Collections.singletonList("jajce null 1")) : added;
+        assert shop(norish, TESTENINE, 2, lines).isEmpty() && requests.size() == 1 : requests;
+        // The lines go in the system that the recipe is shown in.
+        assert shop(norish, US, 6, none).equals(Collections.singletonList("kislo zelje, oprano")) && added.equals(Collections.singletonList("kislo zelje, oprano pound 1.102")) : added;
+
+        // The hour's requests are used up halfway. What went is known, nothing is sent while Norish asks to wait, and then the rest goes.
+        mayAdd.set(2);
+        RecipeSource.SourceException limit = failure(() -> shop(norish, TESTENINE, 2, none));
+        assert limit.kind == RecipeSource.SourceException.Kind.LIMIT && shopped.size() == 2 && requests.size() == 4 : limit.getMessage() + requests;
+        List<Recipe.Ingredient> before = new ArrayList<>(shopped);
+        assert kind(() -> shop(norish, TESTENINE, 2, before)) == RecipeSource.SourceException.Kind.LIMIT && requests.isEmpty() && shopped.isEmpty() : requests;
+        mayAdd.set(1000);
+        now[0] += 3600 * 1000L;
+        assert shop(norish, TESTENINE, 2, before).equals(Arrays.asList("sol", "bazilika", "jajce", "jajce")) : added;
+
+        // 0.25 answers with the one grocery and not with a list.
+        assert shop(new NorishSource(server + "/old", KEY, new Http()), JOTA, 8, none).equals(Collections.singletonList("moka")) && added.equals(Collections.singletonList("moka cup 4")) : added;
+        // A recipe that is gone, an id that is none, and a server without the place, which is not told as a recipe that is gone.
+        assert kind(() -> shop(norish, MISSING, 2, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert kind(() -> shop(norish, "../users", 2, none)) == RecipeSource.SourceException.Kind.NOT_FOUND && requests.isEmpty();
+        mayAdd.set(-1);
+        RecipeSource.SourceException nowhere = failure(() -> shop(norish, TESTENINE, 2, none));
+        assert nowhere.kind == RecipeSource.SourceException.Kind.NOT_API && nowhere.getMessage().startsWith("Norish has nothing at /api/v1/groceries.") : nowhere.getMessage();
+        mayAdd.set(1000);
+    }
+
+    /** Norish's place for a grocery. The three fields have to be there, each may be null, and it answers with a list from 0.26. */
+    static void grocery(HttpExchange exchange, String body, boolean list) throws IOException {
+        Map<String, Object> asked = Json.object(Json.parse(body));
+        if (!asked.keySet().equals(new HashSet<>(Arrays.asList("name", "unit", "amount")))) wrong.add("A grocery of " + asked.keySet());
+        if (!(asked.get("name") instanceof String) || asked.get("unit") != null && !(asked.get("unit") instanceof String) || asked.get("amount") != null && !(asked.get("amount") instanceof Number)) wrong.add("A grocery " + body);
+        if (mayAdd.get() < 0) {
+            send(exchange, 404, json("{'message':'Not found','code':'NOT_FOUND','data':{'code':'NOT_FOUND','httpStatus':404,'path':'groceryCreate'}}"), null);
+            return;
+        }
+        if (mayAdd.getAndDecrement() == 0) {
+            mayAdd.set(0);
+            send(exchange, 429, json("{'message':'Too many requests','code':'TOO_MANY_REQUESTS'}"), "3000");
+            return;
+        }
+        added.add(asked.get("name") + " " + asked.get("unit") + " " + (asked.get("amount") == null ? "null" : Json.text(asked.get("amount"))));
+        String made = "{\"id\":\"6f1c2a7e-8b5d-4c1e-9f2a-6d7b8c9e0a1b\",\"isDone\":false}";
+        send(exchange, 200, list ? "[" + made + "]" : made, null);
     }
 
     static void addresses() {
@@ -650,7 +745,10 @@ public final class NorishTest {
         boolean keyed = key != null && key.length() >= NorishSource.KEY_LENGTH;
         switch (prefix) {
             case "/norish": norish(exchange, method, rest, query, key, body); return;
-            case "/old": old(exchange, rest, keyed); return;
+            case "/old":
+                if (keyed && rest.equals("/api/v1/groceries")) grocery(exchange, body, false);
+                else old(exchange, rest, keyed);
+                return;
             case "/busy":
                 if (rest.startsWith("/api/v1/health")) send(exchange, 200, json("{'status':'ok'}"), null);
                 else send(exchange, 429, json("{'message':'Rate limit exceeded.','code':'TOO_MANY_REQUESTS','data':{'code':'TOO_MANY_REQUESTS','httpStatus':429,'path':'recipeGet'}}"), "1834");
@@ -751,12 +849,17 @@ public final class NorishTest {
         boolean recipe = rest.startsWith("/api/v1/recipes/") && !search && "GET".equals(method);
         boolean week = rest.equals("/api/v1/planned-recipes/week") && "GET".equals(method);
         boolean month = rest.equals("/api/v1/planned-recipes/month") && "GET".equals(method);
-        if (!search && !recipe && !week && !month) {
+        boolean grocery = rest.equals("/api/v1/groceries") && "POST".equals(method);
+        if (!search && !recipe && !week && !month && !grocery) {
             send(exchange, 404, rest.startsWith("/api/v1/") ? NO_ROUTE : "<html>Not found</html>", null);
             return;
         }
         if (!keyed) {
             send(exchange, 401, UNAUTHORIZED, null);
+            return;
+        }
+        if (grocery) {
+            grocery(exchange, body, true);
             return;
         }
         if (week || month) {
@@ -767,6 +870,7 @@ public final class NorishTest {
         if (recipe) {
             String id = rest.substring("/api/v1/recipes/".length());
             if (id.equals(JOTA)) send(exchange, 200, RECIPE, null);
+            else if (id.equals(TESTENINE)) send(exchange, 200, FOR_GROCERIES, null);
             else if (id.equals(US)) send(exchange, 200, RECIPE.replace("\"systemUsed\":\"metric\",\"originalSystem\"", "\"systemUsed\":\"us\",\"originalSystem\""), null);
             else send(exchange, 404, json("{'message':'Recipe not found','code':'NOT_FOUND','data':{'code':'NOT_FOUND','httpStatus':404,'path':'recipeGet'}}"), null);
             return;
