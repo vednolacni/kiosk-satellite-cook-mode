@@ -127,6 +127,28 @@ interface RecipeSource {
         }
     }
 
+    /** A cookbook of the app's own, which gathers some of its recipes under a name. */
+    final class Cookbook {
+        final String id;
+        final String name;
+
+        Cookbook(String id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        /** By value, like Planned. */
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof Cookbook)) return false;
+            Cookbook book = (Cookbook) other;
+            return Objects.equals(id, book.id) && Objects.equals(name, book.name);
+        }
+
+        @Override public int hashCode() {
+            return Objects.hash(id, name);
+        }
+    }
+
     /** One page of a recipe list. */
     final class Page {
         final List<Summary> items;
@@ -179,6 +201,16 @@ interface RecipeSource {
 
     /** Recipes matching query, or all recipes when it is empty. page counts from 1. */
     Page recipes(String query, Order order, int page) throws SourceException;
+
+    /** The same out of one cookbook, by its id, or out of all recipes when that is empty. NOT_FOUND when the cookbook is gone. */
+    default Page recipes(String query, Order order, String cookbook, int page) throws SourceException {
+        return recipes(query, order, page);
+    }
+
+    /** The app's cookbooks, in its own order. None for an app that keeps none, or none the plugin reads. */
+    default List<Cookbook> cookbooks() throws SourceException {
+        return Collections.emptyList();
+    }
 
     Recipe recipe(String id) throws SourceException;
 

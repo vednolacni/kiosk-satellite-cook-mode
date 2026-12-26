@@ -23,6 +23,8 @@ final class Kitchen implements RecipeSource {
     SourceException failNext;
     /** A household that plans only some days. */
     boolean nothingToday;
+    /** The app's cookbooks and the ids of the recipes in each. None until a test shelves them, as with most apps. */
+    final Map<Cookbook, List<String>> books = new LinkedHashMap<>();
     /** The same kitchen in English, whose soup has a picture too, for the README's screenshots. */
     private final boolean english;
     private final Map<String, Recipe> recipes = new LinkedHashMap<>();
@@ -46,6 +48,19 @@ final class Kitchen implements RecipeSource {
     /** A recipe of the test's own in place of the one with its id. */
     void put(Recipe recipe) {
         recipes.put(recipe.id, recipe);
+    }
+
+    /** Cookbooks as Mealie has them: more than a row holds, and the last with a name no chip is wide enough for. */
+    void shelve() {
+        String[] names = english
+            ? new String[] {"Sunday lunch", "Quick dinners", "Soups", "Baking", "For guests", "What grandma wrote down in her blue notebook"}
+            : new String[] {"Nedeljsko kosilo", "Hitra večerja", "Juhe", "Peka", "Za goste", "Kar je babica zapisala v svoj modri zvezek"};
+        List<List<String>> recipes = english
+            ? Arrays.asList(Arrays.asList("1", "3", "10", "11", "14", "19", "21"), Arrays.asList("2", "16", "20", "22"), Arrays.asList("3", "12", "15", "17"),
+                Arrays.asList("2", "13", "19", "23"), Arrays.asList("1", "10", "18", "19", "20"), Arrays.asList("2", "14", "15", "19"))
+            : Arrays.asList(Arrays.asList("1", "3", "10", "15", "18", "21"), Arrays.asList("2", "16", "19", "22"), Arrays.asList("3", "12", "14", "20"),
+                Arrays.asList("13", "17", "18", "23"), Arrays.asList("1", "10", "16", "18", "19"), Arrays.asList("2", "11", "12", "13", "18"));
+        for (int i = 0; i < names.length; i++) books.put(new Cookbook("book-" + (i + 1), names[i]), recipes.get(i));
     }
 
     private String picture(int number) {
@@ -137,8 +152,19 @@ final class Kitchen implements RecipeSource {
             new Planned("d", TODAY.plusDays(2), "Večerja", 19 * 60, 0xFFE53935, "2", "Palačinke", "", 2, picture(2), 20));
     }
 
+    @Override public List<Cookbook> cookbooks() {
+        return new ArrayList<>(books.keySet());
+    }
+
     @Override public Page recipes(String query, Order order, int page) throws SourceException {
+        return recipes(query, order, "", page);
+    }
+
+    @Override public Page recipes(String query, Order order, String cookbook, int page) throws SourceException {
         maybeFail();
+        List<String> shelf = null;
+        for (Map.Entry<Cookbook, List<String>> book : books.entrySet()) if (book.getKey().id.equals(cookbook)) shelf = book.getValue();
+        if (shelf == null && !cookbook.isEmpty()) throw new SourceException(SourceException.Kind.NOT_FOUND, "No cookbook " + cookbook);
         List<Summary> all = new ArrayList<>();
         all.add(new Summary("1", english ? "Beef goulash" : "Goveji golaž", picture(1), 150));
         all.add(new Summary("2", english ? "Pancakes" : "Palačinke", picture(2), 20));
@@ -150,7 +176,10 @@ final class Kitchen implements RecipeSource {
         for (int i = 0; i < names.length; i++) all.add(new Summary(String.valueOf(10 + i), names[i], english && 4 + i > PHOTOS ? "" : picture(4 + i), i % 3 == 0 ? 0 : 25 + i * 5));
         if (order == Order.RECENT) Collections.reverse(all);
         List<Summary> found = new ArrayList<>();
-        for (Summary recipe : all) if (query.isEmpty() || recipe.name.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) found.add(recipe);
+        for (Summary recipe : all) {
+            if (shelf != null && !shelf.contains(recipe.id)) continue;
+            if (query.isEmpty() || recipe.name.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) found.add(recipe);
+        }
         int size = 12;
         int from = Math.min(found.size(), (page - 1) * size);
         int to = Math.min(found.size(), page * size);

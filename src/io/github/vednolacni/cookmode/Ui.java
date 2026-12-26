@@ -15,7 +15,10 @@ interface Ui extends Awake.Scheduler {
         void close();
         void home();
         void search(String query);
+        /** Every recipe in this order, out of a cookbook when one was chosen. */
         void showOrder(RecipeSource.Order order);
+        /** The recipes of one of the app's cookbooks. A search looks inside it too, until another is chosen or all of them. */
+        void showCookbook(RecipeSource.Cookbook book);
         void loadMore();
         void refresh();
         void openPlanned(RecipeSource.Planned meal);

@@ -195,9 +195,13 @@ final class CookView extends FrameLayout {
         addView(timerViews.sheet(), new LayoutParams(Parts.MATCH, Parts.MATCH));
         addView(timerViews.alarm(), new LayoutParams(Parts.MATCH, Parts.MATCH));
         timerViews.show(timers);
-        // Compass does not know a strip that scrolls sideways, so the strip keeps its drags. Elsewhere a swipe is Compass's.
-        if (viewContext != null) viewContext.claimTouch(timerViews.strip(), true, false);
+        keepsDrags(timerViews.strip());
         showModel();
+    }
+
+    /** Compass does not know a strip that scrolls sideways, so the strip keeps its drags. Elsewhere a swipe is Compass's. */
+    private void keepsDrags(View strip) {
+        if (viewContext != null) viewContext.claimTouch(strip, true, false);
     }
 
     /** A question with something to lose behind it. A touch beside the card means no. */
@@ -282,7 +286,7 @@ final class CookView extends FrameLayout {
             case FINISH:
                 return new FinishScreen(parts, actions, images, current.strings, current.showsPlan, height);
             default:
-                if (home == null) home = new HomeScreen(parts, actions, images, current.strings, wide, current.showsPlan, width, height, this::underFingerChanged);
+                if (home == null) home = new HomeScreen(parts, actions, images, current.strings, wide, current.showsPlan, width, height, this::underFingerChanged, this::keepsDrags);
                 return home;
         }
     }

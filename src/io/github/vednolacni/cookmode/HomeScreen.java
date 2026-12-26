@@ -6,13 +6,16 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
  * The first page: the meal, the plan and every recipe. Today's meals come first, one tap from cooking, and the recipes
@@ -35,11 +38,17 @@ final class HomeScreen implements Screen {
      */
     private static final int SHORT_SCREEN_DP = 560;
     private static final int QUERY_MOST = 60;
+    /** The chips before the cookbooks: every recipe, and the recent ones. */
+    private static final int ORDERS = 2;
+    /** The widest a cookbook's chip gets before its name is cut short. */
+    private static final int COOKBOOK_WIDTH_DP = 260;
 
     private final Parts parts;
     private final Ui.Actions actions;
     private final Images images;
     private final Runnable underFinger;
+    /** Told of a view that scrolls sideways, so that Compass leaves it its drags. */
+    private final Consumer<View> sideways;
     /** How many recipes a row of the grid holds as the page is built, and when a plan beside it has made way. */
     private final int columnsBeside;
     private final int columnsAlone;
@@ -57,7 +66,9 @@ final class HomeScreen implements Screen {
     private final TextView search;
     private final ImageView clear;
     private final Keypad keypad;
-    private final View orders;
+    /** The orders and the cookbooks, which scroll sideways when they are more than the screen is wide. */
+    private final HorizontalScrollView orders;
+    private final LinearLayout orderRow;
     private final TextView orderAll;
     private final TextView orderRecent;
     private final LinearLayout plan;
@@ -77,14 +88,18 @@ final class HomeScreen implements Screen {
     private List<RecipeSource.Summary> shownRecipes;
     private String shownPlanState;
     private String shownFooter;
+    private List<RecipeSource.Cookbook> shownCookbooks = Collections.emptyList();
+    /** The chosen cookbook's chip is new, so the row scrolls to it once it has its place. */
+    private View sought;
     private String answered;
     private boolean listLoading;
 
-    HomeScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean wide, boolean withPlan, int widthPx, int heightPx, Runnable underFinger) {
+    HomeScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean wide, boolean withPlan, int widthPx, int heightPx, Runnable underFinger, Consumer<View> sideways) {
         this.parts = parts;
         this.actions = actions;
         this.images = images;
         this.underFinger = underFinger;
+        this.sideways = sideways;
         this.withPlan = withPlan;
         beside = wide && withPlan;
         // The recipes get the wider column next to the plan, or all of a screen with no plan beside them. A wide screen
@@ -129,12 +144,18 @@ final class HomeScreen implements Screen {
         searchRow.addView(search, parts.fill(1));
         searchRow.addView(clear);
 
-        LinearLayout orderRow = parts.row();
-        orderAll = orderChip(strings.all, RecipeSource.Order.NAME);
-        orderRecent = orderChip(strings.recent, RecipeSource.Order.RECENT);
+        orderRow = parts.row();
+        orderAll = chip(strings.all, () -> actions.showOrder(RecipeSource.Order.NAME));
+        orderRecent = chip(strings.recent, () -> actions.showOrder(RecipeSource.Order.RECENT));
         orderRow.addView(orderAll, parts.wrap());
         orderRow.addView(orderRecent, parts.after(8));
-        orders = orderRow;
+        orderRow.addOnLayoutChangeListener((row, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> showSought());
+        orders = new HorizontalScrollView(parts.context());
+        orders.setHorizontalScrollBarEnabled(false);
+        // A chip cut off at the edge says there is more, and one that ends just there would not.
+        orders.setHorizontalFadingEdgeEnabled(true);
+        orders.setFadingEdgeLength(parts.px(24));
+        orders.addView(orderRow, new HorizontalScrollView.LayoutParams(Parts.WRAP, Parts.WRAP));
 
         plan = parts.column();
         rows = parts.column();
@@ -216,8 +237,10 @@ final class HomeScreen implements Screen {
         query = model.query;
         // What the cook is typing wins over the answer to what they typed before.
         if (!keypad.open() && !model.query.equals(typed.trim())) type(model.query);
-        order(orderAll, model.order == RecipeSource.Order.NAME);
-        order(orderRecent, model.order == RecipeSource.Order.RECENT);
+        boolean every = model.cookbook.isEmpty();
+        choose(orderAll, every && model.order == RecipeSource.Order.NAME);
+        choose(orderRecent, every && model.order == RecipeSource.Order.RECENT);
+        showCookbooks(model);
         showPlan(model);
         showGrid(model);
         // The server answers again, so a picture that failed, perhaps with Wi-Fi still joining, gets another try.
@@ -319,26 +342,50 @@ final class HomeScreen implements Screen {
         recipesTitle.setVisibility(searching || !withPlan ? View.GONE : View.VISIBLE);
     }
 
-    private TextView orderChip(String label, RecipeSource.Order order) {
+    /** The app's cookbooks after the orders, one of which is always chosen. They stay as they are until the app has others. */
+    private void showCookbooks(Model model) {
+        if (!model.cookbooks.equals(shownCookbooks)) {
+            if (shownCookbooks.isEmpty()) sideways.accept(orders);
+            shownCookbooks = model.cookbooks;
+            while (orderRow.getChildCount() > ORDERS) orderRow.removeViewAt(orderRow.getChildCount() - 1);
+            for (RecipeSource.Cookbook book : shownCookbooks) {
+                TextView chip = chip(book.name, () -> actions.showCookbook(book));
+                if (book.id.equals(model.cookbook)) sought = chip;
+                orderRow.addView(chip, parts.after(8));
+            }
+        }
+        for (int i = 0; i < shownCookbooks.size(); i++) choose((TextView) orderRow.getChildAt(ORDERS + i), shownCookbooks.get(i).id.equals(model.cookbook));
+    }
+
+    /** A page made anew, as when the tablet is turned, starts its row with the chosen cookbook in view. */
+    private void showSought() {
+        if (sought == null || sought.getWidth() == 0) return;
+        orders.scrollTo(Math.max(0, sought.getLeft() - parts.px(48)), 0);
+        sought = null;
+    }
+
+    private TextView chip(String label, Runnable chosen) {
         TextView chip = parts.text(label, 14, 600, "onSurfaceVariant", 1);
         chip.setGravity(Gravity.CENTER);
         chip.setMinHeight(parts.px(48));
         chip.setPadding(parts.px(16), parts.px(8), parts.px(16), parts.px(8));
-        // Measured with its check mark and kept that wide, so the row does not move when the order changes.
+        chip.setMaxWidth(parts.px(COOKBOOK_WIDTH_DP));
+        // Measured with its check mark and kept that wide, so the row does not move when another is chosen.
         chip.setCompoundDrawablesRelative(check(), null, null, null);
         chip.setCompoundDrawablePadding(parts.px(6));
         int any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
         chip.measure(any, any);
         chip.setMinWidth(chip.getMeasuredWidth());
-        Parts.onTap(chip, () -> actions.showOrder(order));
+        Parts.onTap(chip, chosen);
         return chip;
     }
 
     /**
-     * The chosen order shows in more than a shade, which is under 1.3:1 from the other chip in KS's colors: it has a check
+     * The chosen chip shows in more than a shade, which is under 1.3:1 from the others in KS's colors: it has a check
      * mark, and TalkBack hears that it is selected.
      */
-    private void order(TextView chip, boolean selected) {
+    private void choose(TextView chip, boolean selected) {
+        if (chip.getBackground() != null && chip.isSelected() == selected) return;
         chip.setBackground(parts.ripple(parts.theme().color(selected ? "primaryContainer" : "surfaceContainerHigh"), 100));
         chip.setTextColor(parts.theme().color(selected ? "onPrimaryContainer" : "onSurfaceVariant"));
         chip.setCompoundDrawablesRelative(selected ? check() : null, null, null, null);
@@ -475,7 +522,7 @@ final class HomeScreen implements Screen {
         if (!model.recipes.equals(shownRecipes)) showRows(model.recipes);
         showFooter(model);
         // The answer to a new question starts at its top. Loading more of the same stays where it is.
-        String question = model.query + "|" + model.order;
+        String question = model.query + "|" + model.order + "|" + model.cookbook;
         if (!model.recipesLoading && !question.equals(answered)) {
             // With no pane of its own the plan, or the card of what is being cooked, can be above the list, and the cook is
             // not looking for that.
@@ -501,8 +548,14 @@ final class HomeScreen implements Screen {
                 LinearLayout.LayoutParams cellAt = parts.fill(1);
                 if (column > 0) cellAt.setMarginStart(parts.px(12));
                 int index = at + column;
-                if (index < recipes.size()) row.addView(cell(recipes.get(index)), cellAt);
-                else row.addView(new View(parts.context()), cellAt);
+                if (index < recipes.size()) {
+                    row.addView(cell(recipes.get(index)), cellAt);
+                } else {
+                    // A plain view takes all the height it is offered, and the page would offer its own: a short last row
+                    // would push what is under the rows off the screen.
+                    cellAt.height = 0;
+                    row.addView(new View(parts.context()), cellAt);
+                }
             }
             rows.addView(row, parts.wide(12));
         }
@@ -521,7 +574,8 @@ final class HomeScreen implements Screen {
 
     private void showFooter(Model model) {
         // With a problem in the banner, an empty list says nothing about the recipes.
-        String state = model.recipesLoading ? "loading" : model.recipes.isEmpty() && model.banner == null ? "none" : model.recipesMore ? "more" : "";
+        boolean narrowed = !model.query.isEmpty() && !model.cookbook.isEmpty();
+        String state = model.recipesLoading ? "loading" : model.recipes.isEmpty() && model.banner == null ? (narrowed ? "none here" : "none") : model.recipesMore ? "more" : "";
         if (state.equals(shownFooter)) return;
         shownFooter = state;
         footer.removeAllViews();
@@ -530,16 +584,22 @@ final class HomeScreen implements Screen {
             loading.setGravity(Gravity.CENTER);
             loading.setPadding(0, parts.px(16), 0, parts.px(16));
             footer.addView(loading, parts.wide());
-        } else if (state.equals("none")) {
+        } else if (state.equals("more")) {
+            footer.addView(parts.pill(model.strings.loadMore, false, actions::loadMore), under(16));
+        } else if (!state.isEmpty()) {
             TextView none = parts.text(model.strings.noRecipes, 16, 400, "onSurfaceVariant", 0);
             none.setGravity(Gravity.CENTER);
-            none.setPadding(0, parts.px(32), 0, parts.px(32));
+            none.setPadding(0, parts.px(32), 0, narrowed ? 0 : parts.px(32));
             footer.addView(none, parts.wide());
-        } else if (state.equals("more")) {
-            LinearLayout.LayoutParams at = parts.wide(16);
-            at.gravity = Gravity.CENTER_HORIZONTAL;
-            footer.addView(parts.pill(model.strings.loadMore, false, actions::loadMore), at);
+            // The chips are out of sight while the keys are up, so it is easy to forget that a cookbook is chosen.
+            if (narrowed) footer.addView(parts.pill(model.strings.searchAll, false, () -> actions.showOrder(RecipeSource.Order.NAME)), under(16));
         }
+    }
+
+    private LinearLayout.LayoutParams under(int topDp) {
+        LinearLayout.LayoutParams at = parts.wide(topDp);
+        at.gravity = Gravity.CENTER_HORIZONTAL;
+        return at;
     }
 
     private View cell(RecipeSource.Summary recipe) {

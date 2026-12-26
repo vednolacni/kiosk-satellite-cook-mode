@@ -286,6 +286,17 @@ public final class CookTest {
             if (fail != null) throw fail;
             return new Page(list, page < 2, 30);
         }
+        /** The app's cookbooks, and how often they were read. A list out of one that is not among them is refused. */
+        List<Cookbook> books = new ArrayList<>();
+        int bookReads;
+        public List<Cookbook> cookbooks() throws SourceException { bookReads++; if (bug != null) throw bug; if (fail != null) throw fail; return new ArrayList<>(books); }
+        public Page recipes(String query, Order order, String cookbook, int page) throws SourceException {
+            if (cookbook.isEmpty()) return recipes(query, order, page);
+            calls.add("recipes " + query + " " + order + " " + page + " in " + cookbook);
+            if (fail != null) throw fail;
+            for (Cookbook book : books) if (book.id.equals(cookbook)) return new Page(list.subList(0, 1), false, 1);
+            throw new SourceException(SourceException.Kind.NOT_FOUND, "The app no longer has this cookbook.");
+        }
         public Recipe recipe(String id) throws SourceException { calls.add("recipe " + id); if (fail != null) throw fail; return recipe; }
         public void viewed(String id) { calls.add("viewed " + id); }
         public void cooked(String id, double servings) throws SourceException { calls.add("cooked " + id + " " + servings); if (fail != null) throw fail; }
@@ -371,6 +382,7 @@ public final class CookTest {
 
     public static void main(String[] args) {
         startAndHome();
+        cookbooks();
         kioskView();
         kioskViewHeader();
         olderKioskView();
@@ -1705,6 +1717,125 @@ public final class CookTest {
         source.twinSource = null;
         cook.stop();
         assert ui.shutdown && source.calls.contains("cancel");
+    }
+
+    static String last(List<String> calls) {
+        return calls.get(calls.size() - 1);
+    }
+
+    /** The app's cookbooks over the list: one chosen at a time, and none that the app no longer has. */
+    static void cookbooks() {
+        RecipeSource.Cookbook sunday = new RecipeSource.Cookbook("b1", "Sunday");
+        RecipeSource.Cookbook quick = new RecipeSource.Cookbook("b2", "Quick");
+        fresh(settings());
+        source.books = new ArrayList<>(Arrays.asList(sunday, quick));
+        net.runAll();
+        assert source.bookReads == 0 : "They are for the panel, which has not opened";
+        cook.execute("openCookMode");
+        assert ui.model.cookbooks.isEmpty();
+        net.runAll();
+        assert source.bookReads == 1 && ui.model.cookbooks.equals(Arrays.asList(sunday, quick)) && ui.model.cookbook.isEmpty() : ui.model.cookbooks;
+
+        // One of them lists what is in it by name, also after the recent ones, and more of it is more of the same.
+        cook.showOrder(RecipeSource.Order.RECENT);
+        cook.showCookbook(sunday);
+        assert "b1".equals(ui.model.cookbook) && ui.model.order == RecipeSource.Order.NAME && ui.model.recipesLoading;
+        net.runAll();
+        assert "recipes  NAME 1 in b1".equals(last(source.calls)) && ui.model.recipes.size() == 1 : source.calls;
+        // The one that is chosen asks nothing again.
+        int calls = source.calls.size();
+        cook.showCookbook(sunday);
+        assert net.queue.isEmpty() && source.calls.size() == calls;
+        // A search looks inside it, and so does the next one, and what was sought is still sought in another.
+        cook.search("soup");
+        net.runAll();
+        assert "recipes soup NAME 1 in b1".equals(last(source.calls)) && "b1".equals(ui.model.cookbook) : source.calls;
+        cook.showCookbook(quick);
+        net.runAll();
+        assert "recipes soup NAME 1 in b2".equals(last(source.calls)) : source.calls;
+        // All of them, by name or the recent ones, are the way out.
+        cook.showOrder(RecipeSource.Order.NAME);
+        net.runAll();
+        assert "recipes soup NAME 1".equals(last(source.calls)) && ui.model.cookbook.isEmpty() && ui.model.recipes.size() == 2 : source.calls;
+        cook.showCookbook(quick);
+        cook.showOrder(RecipeSource.Order.RECENT);
+        net.runAll();
+        assert "recipes soup RECENT 1".equals(last(source.calls)) && ui.model.cookbook.isEmpty() : source.calls;
+        // The answer that comes late, of the cookbook just left, is not shown as what is chosen now.
+        cook.showCookbook(sunday);
+        cook.showOrder(RecipeSource.Order.NAME);
+        net.runAll();
+        assert ui.model.recipes.size() == 2 && ui.model.cookbook.isEmpty();
+        // A note of the plan is looked for among all recipes, whatever is chosen.
+        cook.showCookbook(sunday);
+        cook.openPlanned(ui.model.days.get(0).meals.get(1));
+        net.runAll();
+        assert "recipes Leftovers NAME 1".equals(last(source.calls)) && ui.model.cookbook.isEmpty() : source.calls;
+        cook.search("");
+        net.runAll();
+
+        // Opened again soon they are not read again. Later they are, and new ones show.
+        cook.close();
+        clock.seconds(10);
+        cook.execute("openCookMode");
+        net.runAll();
+        assert source.bookReads == 1;
+        RecipeSource.Cookbook winter = new RecipeSource.Cookbook("b3", "Winter");
+        source.books = new ArrayList<>(Arrays.asList(quick, winter));
+        cook.showCookbook(quick);
+        net.runAll();
+        cook.close();
+        clock.minutes(6);
+        cook.execute("openCookMode");
+        net.runAll();
+        assert source.bookReads == 2 && ui.model.cookbooks.equals(Arrays.asList(quick, winter)) && "b2".equals(ui.model.cookbook) : ui.model.cookbooks;
+        // The same ones again are the same list, so nothing on the page is made anew.
+        List<RecipeSource.Cookbook> shown = ui.model.cookbooks;
+        cook.refresh();
+        net.runAll();
+        assert source.bookReads == 3 && ui.model.cookbooks == shown;
+
+        // The chosen one was deleted: its list is refused, so it is every recipe again, and the others are read.
+        source.books = new ArrayList<>(Collections.singletonList(winter));
+        cook.search("stew");
+        net.runAll();
+        assert "recipes stew NAME 1".equals(last(source.calls)) && ui.model.cookbook.isEmpty() && ui.model.banner == null : source.calls;
+        assert source.bookReads == 4 && ui.model.cookbooks.equals(Collections.singletonList(winter)) && ui.model.recipes.size() == 2;
+        // Or it is missing from those read again, which is the same.
+        cook.showCookbook(winter);
+        net.runAll();
+        source.books = new ArrayList<>(Collections.singletonList(sunday));
+        cook.close();
+        clock.minutes(6);
+        cook.execute("openCookMode");
+        net.runAll();
+        assert "recipes stew NAME 1".equals(last(source.calls)) && ui.model.cookbook.isEmpty() && ui.model.recipes.size() == 2 : source.calls;
+
+        // The list that does not come says why, and stays the chosen cookbook's. The cookbooks that do not come say nothing.
+        source.fail = down();
+        cook.showCookbook(sunday);
+        net.runAll();
+        assert Strings.ENGLISH.problemNetwork.equals(ui.model.banner) && "b1".equals(ui.model.cookbook);
+        source.fail = null;
+        cook.refresh();
+        net.runAll();
+        assert ui.model.banner == null && "recipes stew NAME 1 in b1".equals(last(source.calls)) : source.calls;
+        source.bug = new IllegalStateException("not JSON");
+        cook.refresh();
+        net.runAll();
+        assert ui.model.banner == null && ui.model.cookbooks.equals(Collections.singletonList(sunday)) && !host.statusError : host.status;
+        source.bug = null;
+
+        // On another server they are that one's.
+        Map<String, Object> other = settings();
+        other.put("serverUrl", "http://other.local:8080/");
+        source.books = new ArrayList<>(Collections.singletonList(quick));
+        cook.configure(other);
+        assert ui.model.cookbooks.isEmpty() && ui.model.cookbook.isEmpty();
+        net.runAll();
+        assert ui.model.cookbooks.equals(Collections.singletonList(quick)) && "recipes stew NAME 1".equals(last(source.calls)) : source.calls;
+        cook.close();
+        cook.stop();
     }
 
     static int planCalls() {

@@ -201,6 +201,13 @@ final class Cook implements Ui.Actions {
     private boolean recipesMore;
     private boolean recipesLoading;
     private int listGeneration;
+    /** The app's cookbooks, and the id of the one the list is out of, or an empty string for every recipe. */
+    private List<RecipeSource.Cookbook> cookbooks = Collections.emptyList();
+    private String cookbook = "";
+    /** When they were last read, or below zero. */
+    private long cookbooksReadAt = -1;
+    private boolean cookbooksLoading;
+    private int cookbooksGeneration;
 
     private Recipe recipe;
     private String recipeName = "";
@@ -487,10 +494,15 @@ final class Cook implements Ui.Actions {
             recipes = new ArrayList<>();
             recipesPage = 0;
             banner = null;
+            cookbooks = Collections.emptyList();
+            cookbook = "";
             planGeneration++;
             listGeneration++;
+            cookbooksGeneration++;
             planLoading = false;
             recipesLoading = false;
+            cookbooksReadAt = -1;
+            cookbooksLoading = false;
             // What is on its way came through the connection just closed, which is no failure of anything.
             recipeGeneration++;
             recipeLoading = false;
@@ -503,7 +515,10 @@ final class Cook implements Ui.Actions {
             }
             if (source != null) {
                 loadPlan();
-                if (onScreen()) loadRecipes(1);
+                if (onScreen()) {
+                    loadRecipes(1);
+                    loadCookbooks();
+                }
             }
         } else if (previous != null && previous.planDays != settings.planDays) {
             loadPlan();
@@ -773,6 +788,8 @@ final class Cook implements Ui.Actions {
         // A read already on its way is waited for, not started over.
         if (!planLoading && (planReadAt < 0 || clock.millis() - planReadAt > PLAN_STALE_MS)) loadPlan();
         if (recipesPage == 0 && !recipesLoading) loadRecipes(1);
+        // Someone may have made a cookbook in the app since, and a kiosk runs for weeks.
+        if (!cookbooksLoading && (cookbooksReadAt < 0 || clock.millis() - cookbooksReadAt > PLAN_STALE_MS)) loadCookbooks();
         retryResume();
         // The panel shows what it is loading as soon as it opens.
         changed();
@@ -977,12 +994,13 @@ final class Cook implements Ui.Actions {
         final int generation = ++listGeneration;
         final String text = query;
         final RecipeSource.Order sort = order;
+        final String book = cookbook;
         recipesLoading = true;
         background(() -> {
             RecipeSource.Page read = null;
             RecipeSource.SourceException problem = null;
             try {
-                read = current.recipes(text, sort, number);
+                read = current.recipes(text, sort, book, number);
             } catch (RecipeSource.SourceException failed) {
                 problem = failed;
             } catch (RuntimeException | Error bug) {
@@ -1002,6 +1020,11 @@ final class Cook implements Ui.Actions {
                     recipesPage = number;
                     recipesMore = read.more;
                     cleared(Trouble.LIST);
+                } else if (problem.kind == RecipeSource.SourceException.Kind.NOT_FOUND && !book.isEmpty()) {
+                    // The cookbook was deleted since its chip came, so the list is of every recipe again.
+                    cookbook = "";
+                    loadRecipes(1);
+                    loadCookbooks();
                 } else {
                     failed(problem, Trouble.LIST);
                 }
@@ -1009,6 +1032,37 @@ final class Cook implements Ui.Actions {
             }
         });
         if (page == Model.Page.HOME) version++;
+    }
+
+    /** The app's cookbooks. They only narrow the list, so when they do not come the list's own trouble says enough. */
+    private void loadCookbooks() {
+        final RecipeSource current = source;
+        if (current == null) return;
+        final int generation = ++cookbooksGeneration;
+        cookbooksLoading = true;
+        background(() -> {
+            List<RecipeSource.Cookbook> read = null;
+            try {
+                read = current.cookbooks();
+            } catch (RecipeSource.SourceException | RuntimeException | Error failed) {
+                // Asked for again with the next refresh, or when the panel next opens.
+            }
+            synchronized (this) {
+                if (host == null || generation != cookbooksGeneration) return;
+                cookbooksLoading = false;
+                if (read == null) return;
+                cookbooksReadAt = clock.millis();
+                if (read.equals(cookbooks)) return;
+                cookbooks = Collections.unmodifiableList(new ArrayList<>(read));
+                boolean there = cookbook.isEmpty();
+                for (RecipeSource.Cookbook book : cookbooks) there |= book.id.equals(cookbook);
+                if (!there) {
+                    cookbook = "";
+                    loadRecipes(1);
+                }
+                if (page == Model.Page.HOME) changed();
+            }
+        });
     }
 
     /**
@@ -1225,8 +1279,17 @@ final class Cook implements Ui.Actions {
     }
 
     @Override public synchronized void showOrder(RecipeSource.Order next) {
-        if (host == null || next == order) return;
+        if (host == null || (next == order && cookbook.isEmpty())) return;
         order = next;
+        cookbook = "";
+        loadRecipes(1);
+        changed();
+    }
+
+    @Override public synchronized void showCookbook(RecipeSource.Cookbook book) {
+        if (host == null || book.id.equals(cookbook)) return;
+        order = RecipeSource.Order.NAME;
+        cookbook = book.id;
         loadRecipes(1);
         changed();
     }
@@ -1245,6 +1308,7 @@ final class Cook implements Ui.Actions {
         else {
             loadPlan();
             loadRecipes(1);
+            loadCookbooks();
             retryResume();
         }
         if (page == Model.Page.FINISH && logFailed) logCooked();
@@ -1254,7 +1318,8 @@ final class Cook implements Ui.Actions {
     @Override public synchronized void openPlanned(RecipeSource.Planned meal) {
         if (host == null) return;
         if (meal.recipeId == null) {
-            // A note such as "leftovers" has no recipe. Its title is the best guess at one.
+            // A note such as "leftovers" has no recipe. Its title is the best guess at one, in whatever cookbook that is.
+            cookbook = "";
             search(meal.title);
             return;
         }
@@ -2504,7 +2569,7 @@ final class Cook implements Ui.Actions {
         // The plan and the list are for the first page. Trouble with them has no place over a recipe that is here.
         boolean homeOnly = bannerOwner == Trouble.PLAN || bannerOwner == Trouble.LIST;
         return new Model(page, version, strings, settings.textSize, settings.textMost, homeOnly && page != Model.Page.HOME ? null : banner, confirmText, confirmLabel, strings.date(today), settings.configured(), days, planLoading,
-            query, order, Collections.unmodifiableList(new ArrayList<>(recipes)), recipesLoading, recipesMore,
+            query, order, Collections.unmodifiableList(new ArrayList<>(recipes)), recipesLoading, recipesMore, cookbooks, cookbook,
             recipe, recipeName, recipeImage, recipeLoading, servings, factor, copyChecked(),
             recipe == null ? Collections.<Recipe.Ingredient>emptyList() : recipe.ingredients(), resumeAt, atHand.number, pages.size(), atHand.title, atHand.runs, atHand.ownTimer,
             atHand.ingredients, all != null ? "" : peek(pageIndex - 1), all != null ? "" : peek(pageIndex + 1), readyAround, settings.voice != Settings.Voice.OFF, settings.swipeSteps, all != null ? stepsNote : atHand.fixedNote, canLog, logged,

@@ -8,6 +8,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,11 +21,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.net.ssl.SSLException;
@@ -85,6 +88,12 @@ final class MealieSource implements RecipeSource {
      */
     private static final String[] RECENT = {"orderBy=lastMade&orderDirection=desc&orderByNullPosition=last", "orderBy=last_made&orderDirection=desc&orderByNullPosition=last",
         "orderBy=createdAt&orderDirection=desc", "orderBy=created_at&orderDirection=desc"};
+    /** A search with more words than this is no name, and goes to Mealie as it is. */
+    private static final int NAME_WORDS_MOST = 10;
+    /** The marks on letters, once they are apart from them. */
+    private static final Pattern MARKS = Pattern.compile("\\p{M}");
+    /** Letters that are no other letter with a mark on it, and what Mealie writes for each in the names it searches. */
+    private static final String[][] PLAIN_LETTERS = {{"ß", "ss"}, {"æ", "ae"}, {"œ", "oe"}, {"ø", "o"}, {"đ", "d"}, {"ð", "d"}, {"þ", "th"}, {"ł", "l"}, {"ı", "i"}};
 
     private final String base;
     /** A path typed after the address, which Mealie cannot be served under, or an empty string. */
@@ -94,8 +103,14 @@ final class MealieSource implements RecipeSource {
     private final Clock clock;
     /** The token's group, which names the recipes' web pages, or null until a call tells. */
     private volatile String groupSlug;
+    /** The token's household, or null until a call tells. */
+    private volatile String householdId;
     /** Which of RECENT this server takes, as far as the source has learned. */
     private volatile int recent;
+    /** This server refused to look for words in the names alone, so a search goes to it as it is. */
+    private volatile boolean plainSearch;
+    /** The cookbooks with no filter of their own, which hold every recipe. */
+    private volatile Set<String> unfiltered = Collections.emptySet();
 
     MealieSource(String address, String token, Http http) {
         this(address, token, http, Clock.systemUTC());
@@ -169,11 +184,13 @@ final class MealieSource implements RecipeSource {
         return major < 2 || (major == 2 && minor < 3);
     }
 
-    /** The token's user, which says the token works and names its group. */
+    /** The token's user, which says the token works and names its group and household. */
     private void user() throws SourceException {
         Map<String, Object> user = Json.object(call("GET", "/api/users/self", null, true, false));
         String group = Json.text(user.get("groupSlug")).trim();
         if (!group.isEmpty()) groupSlug = group;
+        String household = Json.text(user.get("householdId")).trim();
+        if (!household.isEmpty()) householdId = household;
     }
 
     @Override
@@ -264,24 +281,114 @@ final class MealieSource implements RecipeSource {
 
     @Override
     public Page recipes(String query, Order order, int page) throws SourceException {
-        StringBuilder path = new StringBuilder("/api/recipes?page=").append(Math.max(1, page)).append("&perPage=").append(PAGE_SIZE);
+        return recipes(query, order, "", page);
+    }
+
+    @Override
+    public Page recipes(String query, Order order, String cookbook, int page) throws SourceException {
+        int number = Math.max(1, page);
         String text = query == null ? "" : query.trim();
         // Mealie folds accents and case, so ricet finds Ričet.
-        if (!text.isEmpty()) path.append("&search=").append(encode(text));
-        Object body;
-        if (order == Order.RECENT) {
-            // What the household made last, and what it never made after that, asked for the way this server takes it.
-            Http.Response made = null;
-            for (int way = recent; way < RECENT.length; way++) {
-                made = send("GET", path + "&" + RECENT[way], null, true);
-                if (way + 1 == RECENT.length || !badOrder(made)) break;
-                recent = way + 1;
-            }
-            body = answer(made, "GET", path.toString(), false);
-        } else {
-            body = call("GET", path + "&orderBy=name&orderDirection=asc", null, true, false);
+        String asked = text.isEmpty() ? "" : "&search=" + encode(text);
+        // One with no filter of its own holds every recipe. It is not named, since Mealie, at least up to v3.0, then drops
+        // the filter on the names.
+        boolean inBook = cookbook != null && !cookbook.isEmpty() && !unfiltered.contains(cookbook);
+        if (inBook) {
+            if (!ID.matcher(cookbook).matches()) throw noCookbook();
+            asked += "&cookbook=" + cookbook;
         }
-        Map<String, Object> answer = Json.object(body);
+        List<String> words = plainSearch ? Collections.<String>emptyList() : nameWords(text);
+        Page found = words.isEmpty() ? null : namesFirst(words, asked, order, inBook, number);
+        return found != null ? found : page(list(asked, order, number), inBook, number);
+    }
+
+    /**
+     * A search as the recipes with every word in their name, and after them the others Mealie finds. Mealie takes any one
+     * of the words, in the description and the ingredients too, and lists what it finds by name, so a search for chicken
+     * soup would begin with whatever has chicken in it. The two parts are the same search with a filter that every recipe
+     * passes in one of them only, so together they are what Mealie finds, each recipe once.
+     *
+     * @return null when this server does not take the filter
+     */
+    private Page namesFirst(List<String> words, String asked, Order order, boolean inBook, int number) throws SourceException {
+        StringBuilder every = new StringBuilder();
+        StringBuilder missing = new StringBuilder();
+        for (String word : words) {
+            if (every.length() > 0) {
+                every.append(" AND ");
+                missing.append(" OR ");
+            }
+            every.append("nameNormalized LIKE \"%").append(word).append("%\"");
+            missing.append("nameNormalized NOT LIKE \"%").append(word).append("%\"");
+        }
+        Http.Response response = list(asked + "&queryFilter=" + encode(every.toString()), order, number);
+        if (refusedFilter(response)) return null;
+        Page named = page(response, inBook, number);
+        int pages = (named.total + PAGE_SIZE - 1) / PAGE_SIZE;
+        if (number < pages) return new Page(named.items, true, named.total);
+        // The others begin on the last page of the names, which is seldom full, and go on from there.
+        int next = number - Math.max(0, pages - 1);
+        response = list(asked + "&queryFilter=" + encode(missing.toString()), order, next);
+        if (refusedFilter(response)) return null;
+        Page others = page(response, inBook, next);
+        List<Summary> items = new ArrayList<>(named.items);
+        items.addAll(others.items);
+        return new Page(items, others.more, named.total + others.total);
+    }
+
+    /**
+     * Whether Mealie did not take the filter on the names, for whatever reason. The search then goes as it is, and says
+     * any trouble it has itself. One Mealie calls wrong it would call wrong each time, so that is remembered.
+     */
+    private boolean refusedFilter(Http.Response response) {
+        if (response.ok() || response.status == 401 || response.status == 403 || response.status == 404) return false;
+        if (response.status == 400 || response.status == 422) plainSearch = true;
+        return true;
+    }
+
+    /**
+     * The words of a search as Mealie keeps them in the names it searches: in lower case, with no marks on the letters.
+     * None for a search the names are not looked through for: one with quotation marks, which is Mealie's own way to ask
+     * for words as they stand, one with letters this does not know in Mealie's writing, such as Cyrillic, and one longer
+     * than a name.
+     */
+    static List<String> nameWords(String text) {
+        if (text.indexOf('"') >= 0) return Collections.emptyList();
+        String plain = MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
+        for (String[] letter : PLAIN_LETTERS) plain = plain.replace(letter[0], letter[1]);
+        List<String> words = new ArrayList<>();
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i <= plain.length(); i++) {
+            char c = i < plain.length() ? plain.charAt(i) : ' ';
+            if (Character.isLetterOrDigit(c)) {
+                if (c > 'z') return Collections.emptyList();
+                word.append(c);
+            } else if (word.length() > 0) {
+                if (!words.contains(word.toString())) words.add(word.toString());
+                word.setLength(0);
+            }
+        }
+        return words.size() > NAME_WORDS_MOST ? Collections.<String>emptyList() : words;
+    }
+
+    /** Asks for one page of the recipes, by name, or what the household made last and after that what it never made. */
+    private Http.Response list(String asked, Order order, int number) throws SourceException {
+        String path = "/api/recipes?page=" + number + "&perPage=" + PAGE_SIZE + asked;
+        if (order != Order.RECENT) return send("GET", path + "&orderBy=name&orderDirection=asc", null, true);
+        // The way this server takes it.
+        Http.Response made = null;
+        for (int way = recent; way < RECENT.length; way++) {
+            made = send("GET", path + "&" + RECENT[way], null, true);
+            if (way + 1 == RECENT.length || !badOrder(made)) break;
+            recent = way + 1;
+        }
+        return made;
+    }
+
+    /** The recipes on a page Mealie answered with. */
+    private Page page(Http.Response response, boolean inBook, int number) throws SourceException {
+        if (inBook && response.status == 404 && response.text().trim().startsWith("{")) throw noCookbook();
+        Map<String, Object> answer = Json.object(answer(response, "GET", "/api/recipes", false));
         List<Summary> items = new ArrayList<>();
         for (Object item : Json.list(answer.get("items"))) {
             Map<String, Object> recipe = Json.object(item);
@@ -289,8 +396,8 @@ final class MealieSource implements RecipeSource {
             if (!ID.matcher(id).matches()) continue;
             items.add(new Summary(id, Json.text(recipe.get("name")).trim(), picture(id, recipe.get("image"), "min-original"), minutes(recipe)));
         }
-        long number = Json.integer(answer.get("page"), Math.max(1, page));
-        boolean more = !Json.text(answer.get("next")).isEmpty() || number < Json.integer(answer.get("total_pages"), 0);
+        long shown = Json.integer(answer.get("page"), number);
+        boolean more = !Json.text(answer.get("next")).isEmpty() || shown < Json.integer(answer.get("total_pages"), 0);
         int total = (int) Json.integer(answer.get("total"), items.size());
         return new Page(items, more, total);
     }
@@ -298,6 +405,53 @@ final class MealieSource implements RecipeSource {
     /** Mealie's refusal of a field to order by, which it says is an invalid order_by statement. Any other trouble is no such refusal. */
     private static boolean badOrder(Http.Response response) {
         return response.status == 400 && detail(response.text().trim()).toLowerCase(Locale.ROOT).startsWith("invalid order_by");
+    }
+
+    private static SourceException noCookbook() {
+        return new SourceException(SourceException.Kind.NOT_FOUND, "Mealie no longer has this cookbook.");
+    }
+
+    /**
+     * The household's cookbooks, in the order it put them in. Mealie lists those of every household in the group, so
+     * where there are several, only the ones of the token's own are kept. A household with none sees the group's.
+     */
+    @Override
+    public List<Cookbook> cookbooks() throws SourceException {
+        Map<String, Object> answer = Json.object(call("GET", "/api/households/cookbooks?page=1&perPage=-1", null, true, false));
+        List<Map<String, Object>> books = new ArrayList<>();
+        Set<String> households = new HashSet<>();
+        for (Object item : Json.list(answer.get("items"))) {
+            Map<String, Object> book = Json.object(item);
+            if (!ID.matcher(Json.text(book.get("id")).trim()).matches() || Json.text(book.get("name")).trim().isEmpty()) continue;
+            books.add(book);
+            households.add(Json.text(book.get("householdId")).trim());
+        }
+        String own = households.size() > 1 ? household() : "";
+        if (!households.contains(own)) own = "";
+        Collections.sort(books, (a, b) -> Long.compare(Json.integer(a.get("position"), Long.MAX_VALUE), Json.integer(b.get("position"), Long.MAX_VALUE)));
+        List<Cookbook> shown = new ArrayList<>();
+        Set<String> whole = new HashSet<>();
+        for (Map<String, Object> book : books) {
+            if (!own.isEmpty() && !own.equals(Json.text(book.get("householdId")).trim())) continue;
+            String id = Json.text(book.get("id")).trim();
+            shown.add(new Cookbook(id, Json.text(book.get("name")).trim()));
+            if (book.containsKey("queryFilterString") && Json.text(book.get("queryFilterString")).trim().isEmpty()) whole.add(id);
+        }
+        unfiltered = whole;
+        return shown;
+    }
+
+    /** The token's household, or an empty string when the server does not say. */
+    private String household() {
+        if (householdId == null) {
+            try {
+                user();
+            } catch (SourceException unsaid) {
+                return "";
+            }
+        }
+        String household = householdId;
+        return household == null ? "" : household;
     }
 
     @Override

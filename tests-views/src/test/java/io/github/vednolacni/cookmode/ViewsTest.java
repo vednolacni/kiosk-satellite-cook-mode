@@ -1624,6 +1624,203 @@ public final class ViewsTest {
         assertEquals(0, scroll.getScrollY());
     }
 
+    /** A plain view takes all the height it is offered, so what fills a short last row must not push the line under it off the screen. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void whatStandsUnderAShortLastRowIsInView() {
+        begin("short-row", true, settings("Slovenščina"));
+        open();
+        cook.search("ričet");
+        settle();
+        assertNotNull(find("Ričet"));
+        assertNull(find("Lazanja"));
+        // One recipe where three have room, and the answer to the next question is on its way.
+        cook.search("lazanja");
+        idle();
+        layout();
+        assertNotNull("the last answer stays until the next one comes", find("Ričet"));
+        TextView loading = find(s.loading);
+        assertInView(loading);
+        assertTrue("the line has its height", loading.getHeight() >= loading.getLineHeight());
+        settle();
+        assertNotNull(find("Lazanja"));
+        assertNull(find(s.loading));
+    }
+
+    // The app's cookbooks.
+
+    /** The row of chips over the recipes, which scrolls sideways. */
+    private HorizontalScrollView chips() {
+        TextView all = find(s.all);
+        assertNotNull("no chips over the recipes", all);
+        return (HorizontalScrollView) all.getParent().getParent();
+    }
+
+    /** The chip of this cookbook, with the row moved to where a finger finds it. */
+    private TextView chip(String cookbook) {
+        TextView chip = find(cookbook);
+        assertNotNull("no chip for " + cookbook, chip);
+        chips().scrollTo(Math.max(0, chip.getLeft() - theme.px(60)), 0);
+        layout();
+        return chip;
+    }
+
+    /** The whole chip is where the row shows it. */
+    private void assertInRow(TextView chip) {
+        HorizontalScrollView row = chips();
+        int left = chip.getLeft() - row.getScrollX();
+        assertTrue(chip.getText() + " is at " + left + " px in a row of " + row.getWidth(), left >= 0 && left + chip.getWidth() <= row.getWidth());
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aCookbookIsAChipOverItsRecipes() {
+        begin("cookbooks", true, settings("Slovenščina"));
+        kitchen.shelve();
+        open();
+        HorizontalScrollView row = chips();
+        TextView all = find(s.all);
+        TextView soups = find("Juhe");
+        assertNotNull(soups);
+        assertTrue("every recipe at first", all.isSelected() && !soups.isSelected());
+        assertTrue("a chip is as high as a finger needs", soups.getHeight() >= theme.px(48));
+        shot("1-home");
+        assertReadable("1-home");
+
+        // One at a time is chosen, by name, and its check mark moves nothing in the row.
+        int before = soups.getWidth();
+        tap(chip("Juhe"));
+        assertSame("the chips stay as they are", soups, find("Juhe"));
+        assertTrue(soups.isSelected() && !all.isSelected() && !find(s.recent).isSelected());
+        assertTrue("TalkBack hears which one", soups.createAccessibilityNodeInfo().isSelected());
+        assertEquals(before, soups.getWidth());
+        assertNotNull(find("Bučna juha"));
+        assertNotNull(find("Gobova kremna juha"));
+        assertNull(find("Lazanja"));
+        assertNull("all of them are here", find(s.loadMore));
+        shot("2-soups");
+        assertReadable("2-soups");
+
+        // A finger along the row moves it, chooses nothing, and leaves the page where it is.
+        row.scrollTo(0, 0);
+        layout();
+        float[] at = center(find(s.recent));
+        float across = at[1] / content.getHeight();
+        swipe(at[0] / content.getWidth(), across, at[0] / content.getWidth() - 0.15f, across);
+        rest();
+        assertTrue("the row scrolls", row.getScrollX() > 0);
+        assertTrue(soups.isSelected());
+        assertEquals(0, enclosingScroll(find("Bučna juha")).getScrollY());
+
+        // The last of them has a name no chip has room for. It is cut short, and chosen like any other.
+        row.scrollTo(row.getChildAt(0).getWidth(), 0);
+        layout();
+        TextView last = find("Kar je babica zapisala v svoj modri zvezek");
+        assertInRow(last);
+        assertTrue("wide, and no wider", last.getWidth() <= theme.px(260));
+        assertTrue(last.getLayout().getEllipsisCount(0) > 0);
+        tap(last);
+        assertTrue(last.isSelected() && !soups.isSelected());
+        assertNotNull(find("Ričet"));
+        assertNull(find("Bučna juha"));
+        assertInRow(last);
+        shot("3-last");
+        assertReadable("3-last");
+
+        // A page made anew, here for a tablet turned, has the chosen one in view.
+        turn();
+        TextView again = find("Kar je babica zapisala v svoj modri zvezek");
+        assertNotSame(last, again);
+        assertTrue(again.isSelected());
+        assertInRow(again);
+        shot("4-turned");
+
+        // All of them again, by the first chip.
+        chips().scrollTo(0, 0);
+        layout();
+        tap(find(s.all));
+        assertTrue(find(s.all).isSelected() && !again.isSelected());
+        assertNotNull(find("Bučna juha"));
+        assertNotNull(find("Lazanja"));
+    }
+
+    /** The chips make way for the keys, so a search that finds nothing in the chosen cookbook says how to look in all of them. */
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void aSearchThatFindsNothingInACookbookOffersThemAll() {
+        begin("cookbooks-small", true, settings("Slovenščina"));
+        kitchen.shelve();
+        open();
+        tap(chip("Juhe"));
+        shot("1-soups");
+        assertReadable("1-soups");
+        tap(searchField());
+        tap(find("L"));
+        tap(find("A"));
+        tap(find("Z"));
+        later(600);
+        assertNull(find("Lazanja"));
+        assertNotNull(find(s.noRecipes));
+        TextView everywhere = find(s.searchAll);
+        assertInView(everywhere);
+        shot("2-nothing");
+        assertReadable("2-nothing");
+        tap(everywhere);
+        assertNotNull(find("Lazanja"));
+        assertNull(find(s.searchAll));
+        assertEquals("laz", searchField().getText().toString());
+        tap(find(s.close));
+        assertTrue(find(s.all).isSelected());
+        // With every recipe looked through there is no more to offer.
+        cook.search("xyz");
+        settle();
+        assertNotNull(find(s.noRecipes));
+        assertNull(find(s.searchAll));
+    }
+
+    /** In every language the offer is whole on a narrow screen, and the chips are there in the light. */
+    @Test @Config(qualifiers = "w400dp-h800dp-port-xhdpi")
+    public void theCookbooksOnANarrowScreen() {
+        for (String language : new String[] {"English", "Slovenščina", "Français", "Deutsch"}) {
+            if (cook != null) cook.stop();
+            content.removeAllViews();
+            begin("cookbooks-narrow-" + Strings.of(language, Settings.App.MEALIE).locale.getLanguage(), false, settings(language));
+            kitchen.shelve();
+            open();
+            tap(chip("Juhe"));
+            cook.search("lazanja");
+            settle();
+            TextView everywhere = find(s.searchAll);
+            reveal(everywhere);
+            assertInView(everywhere);
+            shot("nothing");
+            assertReadable("nothing");
+        }
+    }
+
+    /** Compass leaves the row its drags once there is something to scroll to, and a row made anew too. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theCookbooksKeepTheirDragsInCompass() {
+        begin("cookbooks-view", true, settings("Slovenščina"));
+        openView(HEADER_DP);
+        assertFalse("a swipe over two chips is Compass's", viewContext.claimedSideways.contains(chips()));
+        kitchen.shelve();
+        cook.refresh();
+        settle();
+        assertNotNull(find("Juhe"));
+        assertTrue(viewContext.claimedSideways.contains(chips()));
+        int claims = viewContext.claimedSideways.size();
+        cook.refresh();
+        settle();
+        assertEquals("once for each row", claims, viewContext.claimedSideways.size());
+        shot("home");
+        assertReadable("home");
+        assertNamed(kioskView);
+        // Another theme makes the page anew.
+        host.viewFactory.onThemeChanged(kioskView, theme(false));
+        settle();
+        assertTrue(viewContext.claimedSideways.contains(chips()));
+        assertTrue(viewContext.claimedOther.isEmpty());
+        leaveView();
+    }
+
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
     public void aPictureThatFailedComesWhenTheServerAnswersAgain() {
         begin("pictures", true, settings("English"));

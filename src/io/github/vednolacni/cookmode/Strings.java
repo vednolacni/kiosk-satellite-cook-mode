@@ -96,6 +96,8 @@ final class Strings {
     /** What the cards on a native dashboard say when there is nothing to show. */
     final String nothingCooking;
     final String noTimers;
+    /** Where a search in one cookbook finds nothing, the way to look in all of them. */
+    final String searchAll;
     private final DateTimeFormatter longDate;
     private final DateTimeFormatter shortDate;
     /** The meal slots of Norish and Mealie in this language, by the name the app sends. Empty where they stay as they come. */
@@ -127,6 +129,7 @@ final class Strings {
         "{app} shares only this week and this month of the meal plan.",
         "{app} refused the API {key}. If it has worked before, wait up to an hour: Norish 0.25 refuses a good {key} after 500 requests with no hour's pause. Otherwise create a new one under Settings > User > API keys.",
         "Delete", "Fewer servings", "More servings", "Start timer %s", "Back to the recipes", "Nothing is cooking.", "No timers.",
+        "Search all recipes",
         "Breakfast", "Lunch", "Dinner", "Snack", "Side", "Drink", "Dessert",
     };
 
@@ -151,6 +154,7 @@ final class Strings {
         "{app} deli le jedilnik tega tedna in tega meseca.",
         "{app} je zavrnil {key} API. Če je prej deloval, počakaj do eno uro: Norish 0.25 zavrne tudi veljaven {key}, ki je poslal 500 zahtev brez urnega premora. Sicer ustvari novega v Norishu pod Settings > User > API keys.",
         "Izbriši", "Manj porcij", "Več porcij", "Zaženi časovnik %s", "Nazaj na recepte", "Nič se ne kuha.", "Ni časovnikov.",
+        "Išči med vsemi recepti",
         "Zajtrk", "Kosilo", "Večerja", "Prigrizek", "Priloga", "Pijača", "Sladica",
     };
 
@@ -180,6 +184,7 @@ final class Strings {
         "{app} ne partage que la semaine et le mois en cours du planning des repas.",
         "{app} a refusé {the key}. Si elle a déjà fonctionné, attendez jusqu’à une heure : Norish 0.25 refuse même une bonne clé après 500 requêtes sans pause d’une heure. Sinon, créez-en une nouvelle sous Settings > User > API keys.",
         "Effacer", "Moins de portions", "Plus de portions", "Lancer le minuteur %s", "Retour aux recettes", "Aucune recette en cours.", "Aucun minuteur.",
+        "Chercher dans toutes les recettes",
         "Petit-déjeuner", "Déjeuner", "Dîner", "Collation", "Accompagnement", "Boisson", "Dessert",
     };
 
@@ -205,6 +210,7 @@ final class Strings {
         "{app} stellt nur die aktuelle Woche und den aktuellen Monat des Essensplans bereit.",
         "{app} hat den API-{key} abgelehnt. Falls er zuvor funktioniert hat, warte bis zu einer Stunde: Norish 0.25 lehnt einen gültigen {key} nach 500 Anfragen ab, wenn keine einstündige Pause eingelegt wurde. Erstelle andernfalls unter Einstellungen > Benutzer > API-Schlüssel einen neuen.",
         "Löschen", "Weniger Portionen", "Mehr Portionen", "Timer %s starten", "Zurück zu den Rezepten", "Es wird gerade nichts gekocht.", "Keine Timer vorhanden.",
+        "Alle Rezepte durchsuchen",
         "Frühstück", "Mittagessen", "Abendessen", "Snack", "Beilage", "Getränk", "Dessert",
     };
 
@@ -428,6 +434,7 @@ final class Strings {
         backToRecipes = words[i++];
         nothingCooking = words[i++];
         noTimers = words[i++];
+        searchAll = words[i++];
     }
 
     private static Strings pick(Settings.App app, Strings tandoor, Strings norish, Strings mealie, Strings anylist) {

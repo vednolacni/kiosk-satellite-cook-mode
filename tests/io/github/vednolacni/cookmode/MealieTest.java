@@ -30,9 +30,11 @@ import java.util.*;
  * at its address answer. Where the versions differ: step times (durationSeconds) and seconds for the recipe's times
  * from 3.30 and 3.29, a meal planned at a multiple of its recipe (recipeScale) from 3.29, meals for a whole week from
  * 3.30, the snack, drink and dessert types from 3.7, last made for each household and field names in camelCase to
- * order by from 2.5, and lines kept as text only (settings.disableAmount) until 3.1. The v2.2 server also knows no last
- * made to order by, so every fallback is tried. The answers follow Mealie's OpenAPI description, documentation and
- * release notes; nothing of Mealie's own code is in here.
+ * order by from 2.5, lines kept as text only (settings.disableAmount) until 3.1, and a filter that a cookbook with none
+ * of its own makes Mealie drop, at least until 3.0. The v2.2 server also knows no last made to order by, so every
+ * fallback is tried. The names server has recipes enough to look through by name, and the plain one takes no filter on
+ * the names. The answers follow Mealie's OpenAPI description, documentation and release notes, and how it was seen to
+ * answer; nothing of Mealie's own code is in here.
  *
  * The JDK's HttpURLConnection refuses PATCH, which Android's sends, so http goes through Wire here, a plain HTTP/1.1
  * connection of the test's own that sends any method as it is. The servers see the method that went on the wire.
@@ -47,6 +49,11 @@ public final class MealieTest {
     static final String REZINE = "8b7c6d5e-4f3a-4b2c-8d1e-0f9a8b7c6d5e";
     static final String TEZKA = "9c8d7e6f-5a4b-4c3d-9e2f-1a0b9c8d7e6f";
     static final String MISSING = "4c3d2e1f-0a9b-4c8d-9e7f-6a5b4c3d2e1f";
+    /** A cookbook with Golaž and Ričet, one with a few quick recipes, and one with no filter, which holds every recipe. */
+    static final String SUNDAY = "c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8";
+    static final String QUICK = "c2b3c4d5-e6f7-4081-92a3-b4c5d6e7f809";
+    static final String EVERYTHING = "c3c4d5e6-f708-4192-a3b4-c5d6e7f8091a";
+    static final String FAMILY = "5d4c3b2a-1908-4f7e-8d6c-5b4a39281706";
     /** A Wednesday. */
     static final LocalDate TODAY = LocalDate.of(2026, 11, 18);
     static final Clock NOW = Clock.fixed(Instant.parse("2026-11-18T19:30:00Z"), ZoneOffset.UTC);
@@ -70,7 +77,7 @@ public final class MealieTest {
             }
         } : null);
         for (String flavor : new String[] {"v3.31", "v3.0", "v2.3", "v2.2", "nightly", "proxy", "web", "gate", "broken", "failing", "strict", "refusing", "revoked", "echo",
-            "readonly", "noslug", "renamed", "vanishing"}) {
+            "readonly", "noslug", "renamed", "vanishing", "names", "plain", "alone"}) {
             start(flavor);
         }
         try {
@@ -79,6 +86,8 @@ public final class MealieTest {
             probes();
             plans();
             lists();
+            searches();
+            cookbooks();
             recipes();
             older();
             pictures();
@@ -251,9 +260,13 @@ public final class MealieTest {
         assert (servers.get("v3.31") + "/api/media/recipes/" + GOLAZ + "/images/min-original.webp#Xy12").equals(first.items.get(0).image);
         RecipeSource.Page second = mealie.recipes("", RecipeSource.Order.NAME, 2);
         assert second.items.size() == 6 && !second.more && second.total == 30 && "Ričet".equals(second.items.get(5).name);
-        // Accents folded by Mealie, so ricet finds Ričet. The search is sent as typed.
+        // Accents folded by Mealie, so ricet finds Ričet. The search is sent as typed, once for the names with its word in
+        // them, written as Mealie keeps them, and once for whatever else it finds.
+        requests.clear();
         RecipeSource.Page found = mealie.recipes(" ričet ", RecipeSource.Order.NAME, 1);
-        assert last().equals("v3.31 GET /api/recipes?page=1&perPage=24&search=ri%C4%8Det&orderBy=name&orderDirection=asc token ") : last();
+        assert requests.equals(Arrays.asList(
+            "v3.31 GET /api/recipes?page=1&perPage=24&search=ri%C4%8Det&queryFilter=nameNormalized+LIKE+%22%25ricet%25%22&orderBy=name&orderDirection=asc token ",
+            "v3.31 GET /api/recipes?page=1&perPage=24&search=ri%C4%8Det&queryFilter=nameNormalized+NOT+LIKE+%22%25ricet%25%22&orderBy=name&orderDirection=asc token ")) : requests;
         assert found.items.size() == 1 && RICET.equals(found.items.get(0).id) && found.items.get(0).minutes == 45 && "".equals(found.items.get(0).image);
         assert mealie.recipes("ricet", RecipeSource.Order.NAME, 1).items.size() == 1;
         // Recently made: last made first, never made last.
@@ -291,6 +304,124 @@ public final class MealieTest {
         RecipeSource.SourceException refused = failure(() -> source("refusing").recipes("", RecipeSource.Order.RECENT, 1));
         assert refused.kind == RecipeSource.SourceException.Kind.SERVER && requests.size() == 1 && refused.getMessage().equals("Mealie answered HTTP 400: Search is not available.")
             : refused.getMessage();
+    }
+
+    /** The recipes with every word of a search in their name come first, and no recipe Mealie finds is lost or shown twice. */
+    static void searches() throws Exception {
+        assert MealieSource.nameWords(" Gobova JUHA, gobova ").equals(Arrays.asList("gobova", "juha")) : MealieSource.nameWords(" Gobova JUHA, gobova ");
+        assert MealieSource.nameWords("Crème brûlée 2").equals(Arrays.asList("creme", "brulee", "2")) && MealieSource.nameWords("mac'n'cheese").equals(Arrays.asList("mac", "n", "cheese"));
+        assert MealieSource.nameWords("Soße Łódź smørrebrød œuf").equals(Arrays.asList("sosse", "lodz", "smorrebrod", "oeuf")) : MealieSource.nameWords("Soße Łódź smørrebrød œuf");
+        // Mealie's own way to ask for words as they stand, letters it writes in a way of its own, more words than a name has, and none.
+        for (String plain : new String[] {"\"gobova juha\"", "борщ", "juha борщ", "1 2 3 4 5 6 7 8 9 10 11", "", " %_ \\ "}) assert MealieSource.nameWords(plain).isEmpty() : plain;
+        assert MealieSource.nameWords("1 2 3 4 5 6 7 8 9 10").size() == 10;
+
+        MealieSource mealie = source("names");
+        // Mealie alone would begin with the buckwheat porridge, whose description names both.
+        requests.clear();
+        RecipeSource.Page both = mealie.recipes("juha gob", RecipeSource.Order.NAME, 1);
+        assert names(both).equals(Arrays.asList("Gobova juha", "Kremna juha z gobami", "Ajdova kaša", "Bučna juha", "Rižota z gobami")) && !both.more && both.total == 5 : names(both);
+        assert requests.size() == 2 && requests.get(0).contains("&queryFilter=nameNormalized+LIKE+%22%25juha%25%22+AND+nameNormalized+LIKE+%22%25gob%25%22&")
+            && requests.get(1).contains("&queryFilter=nameNormalized+NOT+LIKE+%22%25juha%25%22+OR+nameNormalized+NOT+LIKE+%22%25gob%25%22&") : requests;
+        // What the household made last goes first within each part.
+        RecipeSource.Page made = mealie.recipes("juha gob", RecipeSource.Order.RECENT, 1);
+        assert names(made).equals(Arrays.asList("Kremna juha z gobami", "Gobova juha", "Rižota z gobami", "Bučna juha", "Ajdova kaša")) : names(made);
+        // Only in a description, and nowhere at all.
+        assert names(mealie.recipes("dobra", RecipeSource.Order.NAME, 1)).equals(Collections.singletonList("Ajdova kaša"));
+        RecipeSource.Page nothing = mealie.recipes("zmaj", RecipeSource.Order.NAME, 1);
+        assert nothing.items.isEmpty() && !nothing.more && nothing.total == 0;
+
+        // Thirty names, so a full page of them and a short one that the others fill up and go on from.
+        requests.clear();
+        RecipeSource.Page first = mealie.recipes("piškoti", RecipeSource.Order.NAME, 1);
+        assert requests.size() == 1 && first.items.size() == 24 && first.more && "Piškoti 01".equals(first.items.get(0).name) : requests;
+        RecipeSource.Page second = mealie.recipes("piškoti", RecipeSource.Order.NAME, 2);
+        assert requests.size() == 3 && second.items.size() == 30 && second.more && second.total == 60 && "Piškoti 25".equals(second.items.get(0).name) && "Aranžma 01".equals(second.items.get(6).name)
+            : names(second);
+        RecipeSource.Page third = mealie.recipes("piškoti", RecipeSource.Order.NAME, 3);
+        assert requests.size() == 5 && requests.get(4).contains("?page=2&") && third.items.size() == 6 && !third.more : names(third);
+        Set<String> seen = new HashSet<>();
+        for (RecipeSource.Page page : Arrays.asList(first, second, third)) for (RecipeSource.Summary item : page.items) assert seen.add(item.id) : item.name;
+        assert seen.size() == 60;
+        // Exactly one full page of names: the others begin on that page.
+        RecipeSource.Page full = mealie.recipes("torta", RecipeSource.Order.NAME, 1);
+        assert full.items.size() == 25 && !full.more && "Ajdova torta 24".equals(full.items.get(23).name) && "Biskvit".equals(full.items.get(24).name) : names(full);
+
+        // A search in quotation marks goes to Mealie as it is, and so does every search to a server that refuses the filter once.
+        requests.clear();
+        mealie.recipes("\"gobova juha\"", RecipeSource.Order.NAME, 1);
+        assert requests.equals(Collections.singletonList("names GET /api/recipes?page=1&perPage=24&search=%22gobova+juha%22&orderBy=name&orderDirection=asc token ")) : requests;
+        MealieSource plain = source("plain");
+        requests.clear();
+        assert names(plain.recipes("ričet", RecipeSource.Order.NAME, 1)).equals(Collections.singletonList("Ričet"));
+        assert requests.size() == 2 && requests.get(1).equals("plain GET /api/recipes?page=1&perPage=24&search=ri%C4%8Det&orderBy=name&orderDirection=asc token ") : requests;
+        plain.recipes("golaž", RecipeSource.Order.NAME, 1);
+        assert requests.size() == 3 : requests;
+        // Trouble of the search's own is told as it always was.
+        RecipeSource.SourceException refused = failure(() -> source("refusing").recipes("juha", RecipeSource.Order.NAME, 1));
+        assert refused.kind == RecipeSource.SourceException.Kind.SERVER && refused.getMessage().equals("Mealie answered HTTP 400: Search is not available.") : refused.getMessage();
+        assert kind(() -> source("revoked").recipes("juha", RecipeSource.Order.NAME, 1)) == RecipeSource.SourceException.Kind.AUTH;
+        assert kind(() -> source("proxy").recipes("juha", RecipeSource.Order.NAME, 1)) == RecipeSource.SourceException.Kind.NETWORK;
+        // The older versions answer alike. Within a part Mealie's own order stays, which has the names with the search as a whole first.
+        for (String flavor : new String[] {"v3.0", "v2.3"}) {
+            RecipeSource.Page twos = source(flavor).recipes("recept 2", RecipeSource.Order.NAME, 1);
+            assert names(twos).subList(0, 12).equals(Arrays.asList("Recept 20", "Recept 21", "Recept 22", "Recept 23", "Recept 24", "Recept 25", "Recept 26", "Recept 27", "Recept 28",
+                "Recept 02", "Recept 12", "Recept 01")) && twos.total == 28 : flavor + " " + names(twos);
+        }
+    }
+
+    static List<String> names(RecipeSource.Page page) {
+        List<String> names = new ArrayList<>();
+        for (RecipeSource.Summary item : page.items) names.add(item.name);
+        return names;
+    }
+
+    static void cookbooks() throws Exception {
+        MealieSource mealie = source("v3.31");
+        requests.clear();
+        List<RecipeSource.Cookbook> books = mealie.cookbooks();
+        // Another household's is left out, and so is one with no name or an id that is none. The order is the household's own.
+        List<String> titles = new ArrayList<>();
+        for (RecipeSource.Cookbook book : books) titles.add(book.name);
+        assert titles.equals(Arrays.asList("Nedeljska kosila", "Hitre večerje", "Vse")) : titles;
+        assert requests.equals(Arrays.asList("v3.31 GET /api/households/cookbooks?page=1&perPage=-1 token ", "v3.31 GET /api/users/self token ")) : requests;
+        // Whose the token is does not change, so it is asked for once.
+        requests.clear();
+        assert mealie.cookbooks().equals(books) && requests.size() == 1 : requests;
+
+        requests.clear();
+        RecipeSource.Page sunday = mealie.recipes("", RecipeSource.Order.NAME, SUNDAY, 1);
+        assert names(sunday).equals(Arrays.asList("Golaž", "Ričet")) && last().equals("v3.31 GET /api/recipes?page=1&perPage=24&cookbook=" + SUNDAY + "&orderBy=name&orderDirection=asc token ") : requests;
+        // A search looks inside it.
+        requests.clear();
+        assert names(mealie.recipes("golaž", RecipeSource.Order.NAME, SUNDAY, 1)).equals(Collections.singletonList("Golaž")) && requests.size() == 2 : requests;
+        assert requests.get(0).contains("&search=gola%C5%BE&cookbook=" + SUNDAY + "&queryFilter=") && requests.get(1).contains("&cookbook=" + SUNDAY + "&queryFilter=") : requests;
+        assert mealie.recipes("recept", RecipeSource.Order.NAME, SUNDAY, 1).items.isEmpty();
+        assert names(mealie.recipes("", RecipeSource.Order.RECENT, SUNDAY, 1)).equals(Arrays.asList("Golaž", "Ričet"));
+        // One that is gone, and an id that never was one, which is not sent.
+        assert kind(() -> mealie.recipes("", RecipeSource.Order.NAME, MISSING, 1)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert kind(() -> mealie.recipes("juha", RecipeSource.Order.NAME, MISSING, 1)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        int before = requests.size();
+        assert kind(() -> mealie.recipes("", RecipeSource.Order.NAME, "x&y=1", 1)) == RecipeSource.SourceException.Kind.NOT_FOUND && requests.size() == before;
+
+        // A cookbook with no filter holds every recipe. Beside one the older versions drop the names, so it goes unnamed.
+        for (String flavor : new String[] {"v3.31", "v3.0", "v2.3"}) {
+            MealieSource each = source(flavor);
+            assert each.cookbooks().size() == 3;
+            requests.clear();
+            RecipeSource.Page all = each.recipes("ričet", RecipeSource.Order.NAME, EVERYTHING, 1);
+            assert names(all).equals(Collections.singletonList("Ričet")) && all.total == 1 : flavor + " " + names(all) + " " + all.total;
+            for (String request : requests) assert !request.contains("cookbook=") : request;
+            assert each.recipes("", RecipeSource.Order.NAME, EVERYTHING, 1).total == (flavor.equals("v2.3") ? 31 : 30);
+            assert names(each.recipes("golaž", RecipeSource.Order.NAME, SUNDAY, 1)).equals(Collections.singletonList("Golaž"));
+        }
+
+        // One household, so nobody needs to ask whose the token is, and a Mealie that does not say lists them all.
+        requests.clear();
+        assert source("alone").cookbooks().size() == 1 && requests.size() == 1 : requests;
+        assert source("noslug").cookbooks().size() == 4;
+        // No cookbooks at all, and no such route.
+        assert source("names").cookbooks().isEmpty() && kind(() -> source("v2.2").cookbooks()) == RecipeSource.SourceException.Kind.NOT_API;
+        assert kind(() -> new MealieSource(servers.get("v3.31"), "wrong", new Http(), NOW).cookbooks()) == RecipeSource.SourceException.Kind.AUTH;
     }
 
     static void recipes() throws Exception {
@@ -662,7 +793,24 @@ public final class MealieTest {
         }
         if ("GET".equals(method) && path.equals("/api/users/self")) {
             send(exchange, 200, "{\"id\":\"9e8d7c6b-5a49-4382-9172-6a5b4c3d2e1f\",\"username\":\"kuhinja\",\"fullName\":\"Kuhinja\",\"group\":\"Home\",\"household\":\"Family\","
+                + (flavor.equals("noslug") ? "" : "\"householdId\":\"" + FAMILY + "\",")
                 + "\"groupId\":\"0a1b2c3d-4e5f-4061-8172-93a4b5c6d7e8\",\"groupSlug\":\"home\",\"householdSlug\":\"family\",\"admin\":false}");
+            return;
+        }
+        if ("GET".equals(method) && path.equals("/api/households/cookbooks")) {
+            if (!"-1".equals(params.get("perPage"))) wrong.add("Cookbooks in pages");
+            List<Object> books = new ArrayList<>();
+            if (!flavor.equals("names")) {
+                if (!flavor.equals("alone")) {
+                    books.add(cookbook(EVERYTHING, "Vse", 3, "", FAMILY));
+                    books.add(cookbook(QUICK, " Hitre večerje ", 2, "totalTime <= 30", FAMILY));
+                    books.add(cookbook("c4d5e6f7-0819-42a3-b4c5-d6e7f8091a2b", "Sosedova", 1, "tags.name IN [\"sosed\"]", "6e5d4c3b-2a19-4087-9e6d-5c4b3a291807"));
+                    books.add(cookbook("c5d5e6f7-0819-42a3-b4c5-d6e7f8091a2b", "  ", 1, "", FAMILY));
+                    books.add(cookbook("zvezek", "Brez pravega id", 1, "", FAMILY));
+                }
+                books.add(cookbook(SUNDAY, "Nedeljska kosila", 1, "recipeCategory.name IN [\"nedelja\"]", FAMILY));
+            }
+            send(exchange, 200, Json.write(map("page", 1, "per_page", -1, "total", books.size(), "total_pages", 1, "items", books, "next", null, "previous", null)));
             return;
         }
         if ("GET".equals(method) && path.equals("/api/recipes")) {
@@ -712,8 +860,36 @@ public final class MealieTest {
         send(exchange, 404, "{\"detail\":\"Not Found\"}");
     }
 
+    static Map<String, Object> cookbook(String id, String name, int position, String filter, String household) {
+        return map("id", id, "name", name, "description", "", "slug", name.trim().toLowerCase(Locale.ROOT).replace(' ', '-'), "position", position, "public", false, "queryFilterString", filter,
+            "groupId", "0a1b2c3d-4e5f-4061-8172-93a4b5c6d7e8", "householdId", household, "queryFilter", map("parts", list()));
+    }
+
+    /** Recipes to look through by name: soups and mushrooms, thirty of biscuits and thirty that only mention them, and a page of cakes. */
+    static List<Map<String, Object>> larder() {
+        List<Map<String, Object>> all = new ArrayList<>();
+        all.add(shelved("Bučna juha", "", null));
+        all.add(shelved("Kremna juha z gobami", "", "2026-11-03T12:00:00"));
+        all.add(shelved("Rižota z gobami", "", "2026-11-02T12:00:00"));
+        all.add(shelved("Ajdova kaša", "Dobra juha in gobe zraven.", null));
+        all.add(shelved("Gobova juha", "", "2026-11-01T12:00:00"));
+        for (int i = 30; i >= 1; i--) {
+            all.add(shelved(String.format("Piškoti %02d", i), "", null));
+            all.add(shelved(String.format("Aranžma %02d", i), "Podlaga so piškoti.", null));
+        }
+        for (int i = 1; i <= 24; i++) all.add(shelved(String.format("Ajdova torta %02d", i), "", null));
+        all.add(shelved("Biskvit", "Za vsako torto. Torta brez njega ni torta.", null));
+        return all;
+    }
+
+    static Map<String, Object> shelved(String name, String description, String made) {
+        return map("id", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString(), "slug", fold(name).replace(' ', '-'), "name", name, "description", description, "image", null,
+            "totalTime", null, "createdAt", "2026-09-01T08:00:00", "lastMade", made);
+    }
+
     /** The recipes, each as its summary: Golaž, Ričet and 28 more, and on v2.3 an old soup kept as text. */
     static List<Map<String, Object>> all(String flavor, boolean v331, boolean v2) {
+        if (flavor.equals("names")) return larder();
         List<Map<String, Object>> all = new ArrayList<>();
         all.add(summary(recipe(flavor, GOLAZ, v331, v2)));
         all.add(summary(recipe(flavor, RICET, v331, v2)));
@@ -737,16 +913,45 @@ public final class MealieTest {
 
     /**
      * The list in pages. Fields to order by are camelCase from 2.5 and snake_case before, and v2.2 here has no last made.
-     * A field the server does not have is Mealie's 400 for an invalid order_by statement.
+     * A field the server does not have is Mealie's 400 for an invalid order_by statement. A search takes any one of its
+     * words, in the name or the description, and lists the names that hold it as a whole first, as Mealie does on SQLite.
      */
     static void recipeList(String flavor, HttpExchange exchange, Map<String, String> params, boolean v331, boolean v2, boolean before25) throws IOException {
         List<Map<String, Object>> items = new ArrayList<>(all(flavor, v331, v2));
-        String search = params.get("search");
+        final String search = params.get("search");
         if (search != null) {
+            // Words in quotation marks are asked for as they stand.
+            boolean quoted = search.startsWith("\"") && search.endsWith("\"");
+            String[] words = quoted ? new String[] {fold(search.replace("\"", ""))} : fold(search).split(" +");
             List<Map<String, Object>> found = new ArrayList<>();
             for (Map<String, Object> recipe : items) {
-                for (String word : fold(search).split(" +")) if (!word.isEmpty() && fold(Json.text(recipe.get("name"))).contains(word) && !found.contains(recipe)) found.add(recipe);
+                String text = fold(Json.text(recipe.get("name"))) + "\n" + fold(Json.text(recipe.get("description")));
+                for (String word : words) if (!word.isEmpty() && text.contains(word) && !found.contains(recipe)) found.add(recipe);
             }
+            items = found;
+        }
+        String filter = params.get("queryFilter");
+        String book = params.get("cookbook");
+        if (book != null) {
+            if (book.equals(SUNDAY)) {
+                List<Map<String, Object>> found = new ArrayList<>();
+                for (Map<String, Object> recipe : items) if (GOLAZ.equals(recipe.get("id")) || RICET.equals(recipe.get("id"))) found.add(recipe);
+                items = found;
+            } else if (book.equals(EVERYTHING)) {
+                // With no filter of the cookbook's own, the one asked for is forgotten.
+                if (!v331) filter = null;
+            } else {
+                send(exchange, 404, "{\"detail\":\"cookbook not found\"}");
+                return;
+            }
+        }
+        if (filter != null) {
+            if (flavor.equals("plain")) {
+                send(exchange, 400, "{\"detail\":\"invalid query string: 'RecipeModel' object has no attribute 'name_normalized'\"}");
+                return;
+            }
+            List<Map<String, Object>> found = new ArrayList<>();
+            for (Map<String, Object> recipe : items) if (passes(filter, fold(Json.text(recipe.get("name"))))) found.add(recipe);
             items = found;
         }
         String by = params.containsKey("orderBy") ? params.get("orderBy") : "name";
@@ -762,6 +967,10 @@ public final class MealieTest {
         final boolean down = "desc".equals(params.get("orderDirection"));
         final boolean nullsLast = "last".equals(params.get("orderByNullPosition"));
         Collections.sort(items, (a, b) -> {
+            if (search != null) {
+                boolean one = fold(Json.text(a.get("name"))).contains(fold(search));
+                if (one != fold(Json.text(b.get("name"))).contains(fold(search))) return one ? -1 : 1;
+            }
             String x = Json.text(a.get(field));
             String y = Json.text(b.get(field));
             if (x.isEmpty() != y.isEmpty()) return x.isEmpty() == nullsLast ? 1 : -1;
@@ -775,6 +984,24 @@ public final class MealieTest {
         Map<String, Object> answer = map("page", page, "per_page", perPage, "total", items.size(), "total_pages", pages, "items", shown,
             "next", page < pages ? "/recipes?page=" + (page + 1) + "&perPage=" + perPage : null, "previous", page > 1 ? "/recipes?page=" + (page - 1) + "&perPage=" + perPage : null);
         send(exchange, 200, Json.write(answer));
+    }
+
+    /** A name against a filter such as nameNormalized LIKE "%juha%" AND nameNormalized NOT LIKE "%gob%", with one kind of joining word. */
+    static boolean passes(String filter, String name) {
+        boolean any = filter.contains(" OR ");
+        for (String part : filter.split(any ? " OR " : " AND ")) {
+            java.util.regex.Matcher like = java.util.regex.Pattern.compile("nameNormalized (NOT )?LIKE \"%([a-z0-9]+)%\"").matcher(part);
+            if (!like.matches()) {
+                wrong.add("A filter " + filter);
+                return false;
+            }
+            if (name.contains(like.group(2)) == (like.group(1) == null)) {
+                if (any) return true;
+            } else if (!any) {
+                return false;
+            }
+        }
+        return !any;
     }
 
     static Map<String, Object> recipe(String flavor, String key, boolean v331, boolean v2) {
