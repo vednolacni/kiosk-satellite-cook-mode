@@ -14,7 +14,9 @@ import java.util.*;
 
 /**
  * TandoorSource against a local server that answers the way Tandoor 2.x (/v2) and 1.5.x (/v15) do, plus a server that
- * refuses the host (/bad), one that refuses the token (/denied) and one that answers with its web app (/web).
+ * refuses the host (/bad), one that refuses the token (/denied) and one that answers with its web app (/web). For the
+ * shopping there is a 2.x that says no version (/hand), one that was still starting when it was first asked (/waking),
+ * and one whose token is a guest's (/guest).
  */
 public final class TandoorTest {
     static final LocalDate TODAY = LocalDate.of(2026, 10, 31);
@@ -47,6 +49,26 @@ public final class TandoorTest {
         + "\"time\":0,\"ingredients\":[],\"step_recipe_data\":{\"id\":9,\"name\":\"Roux\",\"steps\":[{\"id\":3,\"name\":\"\",\"instruction\":\"Melt\","
         + "\"instructions_markdown\":\"<p>Melt <scalable-number v-bind:number='50.0000000000000000' v-bind:factor='ingredient_factor'></scalable-number> g butter</p>\",\"time\":5,\"ingredients\":[]}]}}]}";
 
+    static String bought(int id, String amount, String unit, String food, String more) {
+        return "{\"id\":" + id + ",\"food\":" + food + ",\"unit\":" + unit + ",\"amount\":" + amount + ",\"note\":\"\",\"is_header\":false,\"no_amount\":false,\"original_text\":\"\"" + more + "}";
+    }
+
+    static String food(int id, String name, String more) {
+        return "{\"id\":" + id + ",\"name\":\"" + name + "\",\"plural_name\":null,\"ignore_shopping\":false,\"food_onhand\":false" + more + "}";
+    }
+
+    /** A line of each kind for the shopping list, and a recipe inside it with lines of its own. */
+    static final String LASAGNE = "{\"id\":8,\"name\":\"Lazanja\",\"servings\":4,\"steps\":[{\"id\":21,\"instruction\":\"\",\"step_recipe_data\":null,\"ingredients\":["
+        + bought(21, "500.0", "{\"id\":1,\"name\":\"g\"}", food(5, "moka", ""), "") + "," + bought(22, "2.0", "null", food(6, "jajce", ""), "") + "," + bought(23, "2.0", "null", food(6, "jajce", ""), "") + ","
+        + "{\"id\":24,\"food\":null,\"unit\":null,\"amount\":0,\"note\":\"Omaka\",\"is_header\":true,\"no_amount\":false,\"original_text\":\"\"},"
+        + "{\"id\":25,\"food\":null,\"unit\":null,\"amount\":0,\"note\":\"po okusu\",\"is_header\":false,\"no_amount\":true,\"original_text\":\"ščepec ljubezni\"},"
+        + bought(26, "1.0", "null", food(7, "voda", ",\"ignore_shopping\":true"), "") + "," + bought(27, "5.0", "{\"id\":1,\"name\":\"g\"}", food(8, "sol", ""), ",\"no_amount\":true") + "]},"
+        + "{\"id\":22,\"instruction\":\"Bešamel\",\"ingredients\":[],\"step_recipe_data\":{\"id\":9,\"name\":\"Bešamel\",\"steps\":[{\"id\":31,\"instruction\":\"Stir\",\"ingredients\":["
+        + bought(31, "0.3333333333333333", "{\"id\":2,\"name\":\"l\"}", food(9, "mleko", ""), "") + "]}]}}]}";
+
+    /** A recipe that does not say for how many it is. */
+    static final String UNSAID = "{\"id\":10,\"name\":\"Testo\",\"servings\":0,\"steps\":[{\"id\":41,\"instruction\":\"\",\"ingredients\":[" + bought(21, "500.0", "{\"id\":1,\"name\":\"g\"}", food(5, "moka", ""), "") + "]}]}";
+
     public static void main(String[] args) throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", TandoorTest::answer);
@@ -55,6 +77,7 @@ public final class TandoorTest {
         try {
             modern();
             legacy();
+            shopping();
             failures();
             instructions();
         } finally {
@@ -142,6 +165,94 @@ public final class TandoorTest {
         tandoor.cooked("7", 2.5);
         assert bodies.get(bodies.size() - 1).equals("POST /v15/api/cook-log/ {\"recipe\":7,\"servings\":3}") : bodies.get(bodies.size() - 1);
     }
+
+    /** What went on the list, by its foods. */
+    static String shop(TandoorSource tandoor, String recipe, double servings, List<Recipe.Ingredient> without) throws RecipeSource.SourceException {
+        requests.clear();
+        bodies.clear();
+        List<Recipe.Ingredient> went = new ArrayList<>();
+        tandoor.shop(tandoor.shoppingLists().get(0).id, recipe, servings, without, went);
+        StringBuilder foods = new StringBuilder();
+        for (Recipe.Ingredient line : went) foods.append(foods.length() == 0 ? "" : " ").append(line.food);
+        return foods.toString();
+    }
+
+    /** What was asked for since, without the token. */
+    static List<String> asked() {
+        List<String> asked = new ArrayList<>();
+        for (String request : requests) asked.add(request.substring(0, request.indexOf(" Bearer ")));
+        return asked;
+    }
+
+    static RecipeSource.SourceException refusal(TandoorSource tandoor, String recipe) {
+        try {
+            shop(tandoor, recipe, 4, Collections.<Recipe.Ingredient>emptyList());
+            return null;
+        } catch (RecipeSource.SourceException failed) {
+            return failed;
+        }
+    }
+
+    static void shopping() throws Exception {
+        final List<Recipe.Ingredient> none = Collections.emptyList();
+        final String entry = "/api/shopping-list-recipe/41/bulk_create_entries/";
+        TandoorSource tandoor = new TandoorSource(base + "/v2", "secret", new Http());
+        assert tandoor.shoppingLists().equals(Collections.singletonList(RecipeSource.ShoppingList.ONLY));
+        List<Recipe.Ingredient> lines = tandoor.recipe("8").ingredients();
+        assert lines.size() == 9 && tandoor.takes(lines.get(0)) && !tandoor.takes(lines.get(4)) : lines.size();
+
+        // The recipe first, then all that is to be bought, for these servings. What is only words, a title or never bought stays off.
+        assert shop(tandoor, "8", 6, none).equals("moka jajce jajce sol mleko");
+        assert asked().equals(Arrays.asList("GET /v2/api/recipe/8/", "GET /v2/api/server-settings/current/", "POST /v2/api/shopping-list-recipe/", "POST /v2" + entry)) : asked();
+        assert bodies.get(0).equals("POST /v2/api/shopping-list-recipe/ {\"recipe\":8,\"servings\":6}") : bodies.get(0);
+        assert bodies.get(1).equals("POST /v2" + entry + " {\"entries\":["
+            + "{\"amount\":750,\"unit_id\":1,\"food_id\":5,\"ingredient_id\":21},{\"amount\":3,\"unit_id\":null,\"food_id\":6,\"ingredient_id\":22},"
+            + "{\"amount\":3,\"unit_id\":null,\"food_id\":6,\"ingredient_id\":23},{\"amount\":0,\"unit_id\":1,\"food_id\":8,\"ingredient_id\":27},"
+            + "{\"amount\":0.5,\"unit_id\":2,\"food_id\":9,\"ingredient_id\":31}],\"shopping_lists_ids\":[]}") : bodies.get(1);
+        // The version is known now. Servings can be any number, and are kept to four places.
+        assert shop(tandoor, "8", 8.0 / 3, lines.subList(1, 9)).equals("moka");
+        assert asked().equals(Arrays.asList("GET /v2/api/recipe/8/", "POST /v2/api/shopping-list-recipe/", "POST /v2" + entry)) : asked();
+        assert bodies.get(0).endsWith("\"servings\":2.6667}") && bodies.get(1).contains("{\"entries\":[{\"amount\":333.333333,") : bodies;
+        // One of two lines that say the same is ticked, and nothing is left to buy.
+        assert shop(tandoor, "8", 4, lines.subList(1, 2)).equals("moka jajce sol mleko");
+        List<Recipe.Ingredient> all = new ArrayList<>(lines);
+        assert shop(tandoor, "8", 4, all).isEmpty() && asked().equals(Collections.singletonList("GET /v2/api/recipe/8/")) : asked();
+        // Servings that nobody knows, of the recipe and of the cook.
+        assert shop(tandoor, "10", 0, none).equals("moka") && bodies.get(0).endsWith("{\"recipe\":10,\"servings\":1}") && bodies.get(1).contains("\"amount\":500,") : bodies;
+        assert shop(tandoor, "10", 3, none).equals("moka") && bodies.get(0).endsWith("{\"recipe\":10,\"servings\":3}") && bodies.get(1).contains("\"amount\":500,") : bodies;
+        // The household has the beef, and never buys the salt.
+        assert shop(tandoor, "7", 0, none).equals("onion") && bodies.get(0).endsWith("{\"recipe\":7,\"servings\":4}") : bodies;
+
+        // 1.5.x takes the lines by their ids, and does the sums.
+        TandoorSource older = new TandoorSource(base + "/v15", "old", new Http());
+        assert shop(older, "8", 6, lines.subList(0, 1)).equals("jajce jajce sol mleko");
+        assert asked().equals(Arrays.asList("GET /v15/api/recipe/8/", "GET /v15/api/server-settings/current/", "PUT /v15/api/recipe/8/shopping/")) : asked();
+        assert bodies.equals(Collections.singletonList("PUT /v15/api/recipe/8/shopping/ {\"servings\":6,\"ingredients\":[22,23,27,31]}")) : bodies;
+        assert shop(older, "10", 0, none).equals("moka") && bodies.get(0).endsWith("{\"ingredients\":[21]}") : bodies;
+
+        // A 2.x that says no version is no 1.5.x, and neither is one with a page in the version's place, nor one that something in front of it once answered for.
+        assert shop(new TandoorSource(base + "/hand", "secret", new Http()), "8", 4, none).equals("moka jajce jajce sol mleko") && asked().get(3).equals("POST /hand" + entry) : asked();
+        assert shop(new TandoorSource(base + "/walled", "secret", new Http()), "8", 4, none).equals("moka jajce jajce sol mleko") && asked().get(3).equals("POST /walled" + entry) : asked();
+        TandoorSource waking = new TandoorSource(base + "/waking", "secret", new Http());
+        starting = true;
+        assert waking.probe().equals("Connected to Tandoor, 140 recipes.") : waking.probe();
+        starting = false;
+        assert shop(waking, "8", 4, none).equals("moka jajce jajce sol mleko") && asked().get(3).equals("POST /waking" + entry) : asked();
+
+        // A guest's token, a recipe that is gone, an id that is none, and an answer without the place for the entries.
+        RecipeSource.SourceException refused = refusal(new TandoorSource(base + "/guest", "secret", new Http()), "8");
+        assert refused.kind == RecipeSource.SourceException.Kind.READ_ONLY && refused.getMessage().equals("Tandoor refused to change the shopping list. The API token needs the scope \"read write\", and its user must not be a guest."
+            + " (You do not have the required permissions to view this page!)") : refused.getMessage();
+        assert refusal(tandoor, "404").kind == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert refusal(tandoor, "x").kind == RecipeSource.SourceException.Kind.NOT_FOUND && requests.isEmpty();
+        group = "{}";
+        assert refusal(tandoor, "8").kind == RecipeSource.SourceException.Kind.PARSE && bodies.size() == 1;
+        group = "{\"id\":41}";
+    }
+
+    /** The answer to a recipe that goes on the shopping list, and whether something in front of Tandoor still answers for it. */
+    static volatile String group = "{\"id\":41}";
+    static volatile boolean starting;
 
     static void failures() throws Exception {
         assert kind(new TandoorSource(base + "/bad", "t", new Http())) == RecipeSource.SourceException.Kind.HOST;
@@ -334,6 +445,22 @@ public final class TandoorTest {
             modernAnswer(exchange, path.substring(3), query);
         } else if (path.startsWith("/v15/")) {
             legacyAnswer(exchange, path.substring(4));
+        } else if (path.equals("/hand/api/server-settings/current/")) {
+            send(exchange, 200, "{\"shopping_min_autosync_interval\":5,\"version\":\"\"}");
+        } else if (path.startsWith("/hand/")) {
+            modernAnswer(exchange, path.substring(5), query);
+        } else if (path.equals("/walled/api/server-settings/current/")) {
+            send(exchange, 200, "<!DOCTYPE html><html><body>Sign in first</body></html>");
+        } else if (path.startsWith("/walled/")) {
+            modernAnswer(exchange, path.substring(7), query);
+        } else if (path.equals("/waking/api/server-settings/current/") && starting) {
+            send(exchange, 404, "<h1>Not Found</h1>");
+        } else if (path.startsWith("/waking/")) {
+            modernAnswer(exchange, path.substring(7), query);
+        } else if (path.startsWith("/guest/api/shopping-list-recipe/")) {
+            send(exchange, 403, "{\"detail\":\"You do not have the required permissions to view this page!\"}");
+        } else if (path.startsWith("/guest/")) {
+            modernAnswer(exchange, path.substring(6), query);
         } else {
             send(exchange, 404, "<h1>Not Found</h1>");
         }
@@ -357,8 +484,29 @@ public final class TandoorTest {
                 + entry(4, "2026-11-12T12:00:00+01:00", "2026-11-12T12:00:00+01:00", overview(7, "Golaž", null), "", "", "Kosilo", "12:00:00", 1, null, 2) + "]}");
         } else if (path.equals("/api/recipe/7/")) {
             send(exchange, 200, RECIPE);
+        } else if (path.equals("/api/recipe/8/")) {
+            send(exchange, 200, LASAGNE);
+        } else if (path.equals("/api/recipe/10/")) {
+            send(exchange, 200, UNSAID);
+        } else if (path.equals("/api/recipe/404/")) {
+            send(exchange, 404, "{\"detail\":\"No Recipe matches the given query.\"}");
         } else if (path.equals("/api/view-log/") || path.equals("/api/cook-log/")) {
             send(exchange, 201, "{\"id\":31}");
+        } else if (path.equals("/api/shopping-list-recipe/") && "POST".equals(exchange.getRequestMethod())) {
+            send(exchange, 201, group);
+        } else if (path.equals("/api/shopping-list-recipe/41/bulk_create_entries/") && "POST".equals(exchange.getRequestMethod())) {
+            // What makes some version of 2.x fail: no word of the lists by name, and an entry without a food.
+            String sent = bodies.get(bodies.size() - 1);
+            Map<String, Object> asked = Json.object(Json.parse(sent.substring(sent.indexOf('{'))));
+            boolean whole = asked.get("shopping_lists_ids") instanceof List && !Json.list(asked.get("entries")).isEmpty();
+            for (Object entry : Json.list(asked.get("entries"))) {
+                Map<String, Object> each = Json.object(entry);
+                whole &= each.size() == 4 && each.containsKey("unit_id") && each.get("food_id") != null && each.get("amount") != null && each.get("ingredient_id") != null;
+            }
+            send(exchange, whole ? 200 : 500, whole ? Json.write(asked) : "<h1>Server Error (500)</h1>");
+        } else if (path.startsWith("/api/recipe/") && path.endsWith("/shopping/")) {
+            // Newer versions fail here when lines are named.
+            send(exchange, 500, "<h1>Server Error (500)</h1>");
         } else {
             // 2.x answers unknown paths with its web app.
             send(exchange, 200, "<!DOCTYPE html><html></html>");
@@ -373,6 +521,13 @@ public final class TandoorTest {
             send(exchange, 200, "[" + entry(1, "2026-10-31T00:00:00+01:00", "2026-10-31T00:00:00+01:00", overview(7, "Golaž", null), "", "", "Kosilo", "12:00:00", 0, null, 2) + "]");
         } else if (path.equals("/api/cook-log/")) {
             send(exchange, 201, "{\"id\":1}");
+        } else if (path.equals("/api/recipe/8/")) {
+            send(exchange, 200, LASAGNE);
+        } else if (path.equals("/api/recipe/10/")) {
+            send(exchange, 200, UNSAID);
+        } else if (path.matches("/api/recipe/[0-9]+/shopping/") && "PUT".equals(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
         } else {
             send(exchange, 404, "<h1>Not Found</h1>");
         }

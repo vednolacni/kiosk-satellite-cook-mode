@@ -22,7 +22,8 @@ import javax.net.ssl.SSLException;
  * Tandoor Recipes over its REST API, for 1.5.x and 2.x. The token is a Tandoor API token with the scope "read write",
  * sent as a Bearer header to the configured server only. Tandoor's own quirks stay here: every route needs its
  * trailing slash, 2.x answers unknown paths with its web app, a refused token is a 403, a host missing from
- * ALLOWED_HOSTS is a 400, meal plans filter on the end date, and 1.5.x lists are plain arrays.
+ * ALLOWED_HOSTS is a 400, meal plans filter on the end date, 1.5.x lists are plain arrays, and the two versions take a
+ * recipe for the shopping list at different places.
  */
 final class TandoorSource implements RecipeSource {
     /** Recipes with nutrition data are large. Nothing in this API should come near it. */
@@ -38,6 +39,8 @@ final class TandoorSource implements RecipeSource {
     private final Http http;
     /** Tandoor's version, empty when it does not say, null until a call tells. */
     private volatile String version;
+    /** The server had no route to tell its version when it was last asked, as 1.5.x has none. */
+    private volatile boolean older;
 
     TandoorSource(String base, String token, Http http) {
         this.base = normalize(base);
@@ -71,9 +74,11 @@ final class TandoorSource implements RecipeSource {
     private String version() throws SourceException {
         try {
             version = Json.text(Json.object(get("/api/server-settings/current/")).get("version"));
+            older = false;
         } catch (SourceException missing) {
             if (missing.kind != SourceException.Kind.NOT_FOUND && missing.kind != SourceException.Kind.NOT_API && missing.kind != SourceException.Kind.PARSE) throw missing;
             version = "";
+            older = missing.kind == SourceException.Kind.NOT_FOUND;
         }
         return version;
     }
@@ -140,17 +145,20 @@ final class TandoorSource implements RecipeSource {
         return new Page(items, more, total);
     }
 
-    @Override
-    public Recipe recipe(String id) throws SourceException {
-        Object read;
+    /** A recipe as Tandoor sends it. */
+    private Map<String, Object> read(String id) throws SourceException {
         try {
-            read = get("/api/recipe/" + number(id) + "/");
+            return Json.object(get("/api/recipe/" + number(id) + "/"));
         } catch (SourceException refused) {
             // A token that has gone bad is a 403 here too. Any good one can read the list, so that says which it was.
             if (refused.kind == SourceException.Kind.PRIVATE) get("/api/recipe/?page_size=1");
             throw refused;
         }
-        Map<String, Object> recipe = Json.object(read);
+    }
+
+    @Override
+    public Recipe recipe(String id) throws SourceException {
+        Map<String, Object> recipe = read(id);
         List<Recipe.Step> steps = new ArrayList<>();
         for (Object item : Json.list(recipe.get("steps"))) {
             Map<String, Object> step = Json.object(item);
@@ -174,24 +182,7 @@ final class TandoorSource implements RecipeSource {
         String name = Json.text(step.get("name")).trim();
         String title = recipeName.isEmpty() ? name : name.isEmpty() ? recipeName : recipeName + ": " + name;
         List<Recipe.Ingredient> ingredients = new ArrayList<>();
-        for (Object item : Json.list(step.get("ingredients"))) {
-            Map<String, Object> ingredient = Json.object(item);
-            String note = Json.text(ingredient.get("note")).trim();
-            // A header row keeps its text in the note.
-            if (Json.bool(ingredient.get("is_header"), false)) {
-                ingredients.add(Recipe.Ingredient.header(note));
-                continue;
-            }
-            Map<String, Object> food = Json.object(ingredient.get("food"));
-            Map<String, Object> unit = Json.object(ingredient.get("unit"));
-            double amount = Json.number(ingredient.get("amount"), Double.NaN);
-            if (Json.bool(ingredient.get("no_amount"), false) || amount == 0) amount = Double.NaN;
-            Recipe.Ingredient line = new Recipe.Ingredient(false, amount, Json.text(unit.get("name")), Json.text(unit.get("plural_name")),
-                Json.text(food.get("name")), Json.text(food.get("plural_name")), note, Json.text(ingredient.get("original_text")));
-            // Tandoor's own shopping leaves both out: what the household has, and what it never shops for, such as water.
-            boolean onHand = Json.bool(food.get("food_onhand"), false) || Json.bool(food.get("ignore_shopping"), false);
-            ingredients.add(onHand ? line.kept() : line);
-        }
+        for (Object item : Json.list(step.get("ingredients"))) ingredients.add(ingredient(Json.object(item)));
         String html = capped(Json.text(step.get("instructions_markdown")));
         String instruction = capped(Json.text(step.get("instruction")));
         String text;
@@ -207,8 +198,108 @@ final class TandoorSource implements RecipeSource {
         return new Recipe.Step(title, text, format, ingredients, Math.max(0, minutes) * 60);
     }
 
+    private static Recipe.Ingredient ingredient(Map<String, Object> ingredient) {
+        String note = Json.text(ingredient.get("note")).trim();
+        // A header row keeps its text in the note.
+        if (Json.bool(ingredient.get("is_header"), false)) return Recipe.Ingredient.header(note);
+        Map<String, Object> food = Json.object(ingredient.get("food"));
+        Map<String, Object> unit = Json.object(ingredient.get("unit"));
+        double amount = Json.number(ingredient.get("amount"), Double.NaN);
+        if (Json.bool(ingredient.get("no_amount"), false) || amount == 0) amount = Double.NaN;
+        Recipe.Ingredient line = new Recipe.Ingredient(false, amount, Json.text(unit.get("name")), Json.text(unit.get("plural_name")),
+            Json.text(food.get("name")), Json.text(food.get("plural_name")), note, Json.text(ingredient.get("original_text")));
+        // Tandoor's own shopping leaves both out: what the household has, and what it never shops for, such as water.
+        boolean onHand = Json.bool(food.get("food_onhand"), false) || Json.bool(food.get("ignore_shopping"), false);
+        return onHand ? line.kept() : line;
+    }
+
     private static String capped(String text) {
         return text.length() > STEP_TEXT_MOST ? text.substring(0, STEP_TEXT_MOST) : text;
+    }
+
+    // The shopping list.
+
+    private static final String GROUPS = "/api/shopping-list-recipe/";
+
+    /** Tandoor has one list for the household. The ones that newer versions have by name are marks on its entries, which a food brings along by itself. */
+    @Override
+    public List<ShoppingList> shoppingLists() {
+        return Collections.singletonList(ShoppingList.ONLY);
+    }
+
+    /** An entry on Tandoor's list is so much of a food, so a line that is only words has no place there. */
+    @Override
+    public boolean takes(Recipe.Ingredient line) {
+        return !line.food.trim().isEmpty();
+    }
+
+    /**
+     * As Tandoor's own dialog does it. In 2.x an entry for the recipe comes first, and then under it all that is to be
+     * bought, with the amounts for these servings. 1.5.x takes the recipe and the ids of its lines in one, and does the
+     * sums itself. 2.x still has that place, but by 2.7.6 it fails there with any line named. The recipe is read first, so
+     * its lines as they are now count.
+     */
+    @Override
+    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+        Map<String, Object> recipe = read(recipeId);
+        double own = Json.number(recipe.get("servings"), 0);
+        double wanted = servings > 0 ? servings : own;
+        double factor = own > 0 && wanted > 0 ? wanted / own : 1;
+        List<Recipe.Ingredient> left = new ArrayList<>(without);
+        List<Recipe.Ingredient> lines = new ArrayList<>();
+        List<Object> ids = new ArrayList<>();
+        List<Object> entries = new ArrayList<>();
+        for (Map<String, Object> each : ingredients(recipe)) {
+            Recipe.Ingredient line = ingredient(each);
+            if (line.header || line.takeFrom(left) || line.onHand) continue;
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("amount", line.hasAmount() ? rounded(line.amount * factor, 1e6) : 0);
+            entry.put("unit_id", Json.path(each, "unit", "id"));
+            entry.put("food_id", Json.path(each, "food", "id"));
+            entry.put("ingredient_id", each.get("id"));
+            // One without a food would fail all of them before 2.7.
+            if (!(entry.get("food_id") instanceof Number)) continue;
+            lines.add(line);
+            ids.add(each.get("id"));
+            entries.add(entry);
+        }
+        if (lines.isEmpty()) return;
+        // The server answers, as it just has, so if it has no route for its version now, that is its age. Something in front
+        // of it can have said so before.
+        if (version == null || version.isEmpty()) version();
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (older) {
+            if (wanted > 0) body.put("servings", rounded(wanted, 1e4));
+            body.put("ingredients", ids);
+            send("PUT", "/api/recipe/" + number(recipeId) + "/shopping/", body);
+        } else {
+            body.put("recipe", number(recipeId));
+            body.put("servings", wanted > 0 ? rounded(wanted, 1e4) : 1);
+            Object group = Json.object(send("POST", GROUPS, body)).get("id");
+            if (!(group instanceof Number)) throw new SourceException(SourceException.Kind.PARSE, "Tandoor did not say where on the shopping list the recipe is.");
+            body.clear();
+            body.put("entries", entries);
+            // No list by name, so each food goes on its own ones. Since 2.4 it is an error to leave this out.
+            body.put("shopping_lists_ids", Collections.emptyList());
+            send("POST", GROUPS + Json.text(group) + "/bulk_create_entries/", body);
+        }
+        went.addAll(lines);
+    }
+
+    /** The lines of a recipe as Tandoor sends them, in the order that the steps have them on show, the ones of a recipe inside it too. */
+    private static List<Map<String, Object>> ingredients(Map<String, Object> recipe) {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (Object step : Json.list(recipe.get("steps"))) {
+            for (Object line : Json.list(Json.path(step, "ingredients"))) lines.add(Json.object(line));
+            for (Object inner : Json.list(Json.path(step, "step_recipe_data", "steps"))) {
+                for (Object line : Json.list(Json.path(inner, "ingredients"))) lines.add(Json.object(line));
+            }
+        }
+        return lines;
+    }
+
+    private static double rounded(double number, double parts) {
+        return Math.round(number * parts) / parts;
     }
 
     @Override
@@ -334,6 +425,9 @@ final class TandoorSource implements RecipeSource {
                     + ". Use the address you open Tandoor with in a browser.");
             }
             throw new SourceException(SourceException.Kind.SERVER, "Tandoor refused this: " + (answer.length() > 300 ? answer.substring(0, 300) : answer));
+        }
+        if (status == 403 && path.contains("/shopping")) {
+            throw new SourceException(SourceException.Kind.READ_ONLY, "Tandoor refused to change the shopping list. The API token needs the scope \"read write\", and its user must not be a guest." + detail(response));
         }
         if (status == 403 && body != null) {
             throw new SourceException(SourceException.Kind.READ_ONLY, "Tandoor refused to record this. The API token needs the scope \"read write\"." + detail(response));
