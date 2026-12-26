@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Blocking HTTP for the plugin's own network thread, never the plugin's callback worker or the main thread. Redirects
  * are followed only to the same server, or from http to https on the same host, so the API token never travels to
  * another server or falls back to plain text. cancelAll closes every open connection, which the plugin's stop needs
- * because a blocked read ignores interruption.
+ * because a blocked read ignores interruption, and nothing is sent after it.
  */
 final class Http {
     /** The server sent the request somewhere it must not go. Nothing was sent there. */
@@ -70,6 +70,7 @@ final class Http {
     private static final int MAX_REDIRECTS = 3;
 
     private final Set<HttpURLConnection> open = Collections.newSetFromMap(new ConcurrentHashMap<HttpURLConnection, Boolean>());
+    private volatile boolean closed;
 
     /** An answer larger than its reader takes, with the status and type it came with. */
     static final class TooLarge extends IOException {
@@ -93,6 +94,7 @@ final class Http {
             HttpURLConnection connection = (HttpURLConnection) target.openConnection();
             open.add(connection);
             try {
+                if (closed) throw new IOException("The connection was closed");
                 // Android's HttpURLConnection sends PATCH, which Mealie's last made needs. The JDK's refuses it.
                 connection.setRequestMethod(method);
                 connection.setConnectTimeout(CONNECT_MS);
@@ -164,8 +166,9 @@ final class Http {
         return url.getPort() == -1 ? url.getDefaultPort() : url.getPort();
     }
 
-    /** Close every open connection. Their reads throw at once. */
+    /** Close every open connection for good. Their reads throw at once, and so does any request after this. */
     void cancelAll() {
+        closed = true;
         for (HttpURLConnection connection : open) connection.disconnect();
         open.clear();
     }

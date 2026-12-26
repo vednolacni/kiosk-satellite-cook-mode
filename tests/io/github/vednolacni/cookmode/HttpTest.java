@@ -94,6 +94,9 @@ public final class HttpTest {
                 assert expected.status == 200;
             }
             assert System.nanoTime() - started < 2_000_000_000L : (System.nanoTime() - started) / 1_000_000 + " ms";
+            // Once it is closed nothing more is sent, so what takes several requests ends where it is.
+            http.cancelAll();
+            assert fails(http, base + "/ok", "closed") && fails(http, "http://127.0.0.1:1/", "closed");
         } finally {
             server.stop(0);
         }

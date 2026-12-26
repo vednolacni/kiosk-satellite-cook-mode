@@ -106,12 +106,14 @@ final class MealieSource implements RecipeSource {
     private volatile String groupSlug;
     /** The token's household, or null until a call tells. */
     private volatile String householdId;
-    /** The same as Mealie's foods name it, or null until a call tells. */
+    /** The same as Mealie's foods name it, or null until a call tells. Empty for a server that names none. */
     private volatile String householdSlug;
     /** Which of RECENT this server takes, as far as the source has learned. */
     private volatile int recent;
     /** This server refused to look for words in the names alone, so a search goes to it as it is. */
     private volatile boolean plainSearch;
+    /** The search whose first page came without the names first, so that its other pages do too. */
+    private volatile String plainAsked = "";
     /** This server takes a recipe for a shopping list only at the older of the two places, one recipe at a time. */
     private volatile boolean olderShopping;
     /** The cookbooks with no filter of their own, which hold every recipe. */
@@ -196,8 +198,7 @@ final class MealieSource implements RecipeSource {
         if (!group.isEmpty()) groupSlug = group;
         String household = Json.text(user.get("householdId")).trim();
         if (!household.isEmpty()) householdId = household;
-        String named = Json.text(user.get("householdSlug")).trim();
-        if (!named.isEmpty()) householdSlug = named;
+        householdSlug = Json.text(user.get("householdSlug")).trim();
     }
 
     @Override
@@ -304,8 +305,11 @@ final class MealieSource implements RecipeSource {
             if (!ID.matcher(cookbook).matches()) throw noCookbook();
             asked += "&cookbook=" + cookbook;
         }
-        List<String> words = plainSearch ? Collections.<String>emptyList() : nameWords(text);
+        String search = order + asked;
+        boolean plain = plainSearch || (number > 1 && search.equals(plainAsked));
+        List<String> words = plain ? Collections.<String>emptyList() : nameWords(text);
         Page found = words.isEmpty() ? null : namesFirst(words, asked, order, inBook, number);
+        if (number == 1) plainAsked = found == null ? search : "";
         return found != null ? found : page(list(asked, order, number), inBook, number);
     }
 
@@ -315,7 +319,8 @@ final class MealieSource implements RecipeSource {
      * soup would begin with whatever has chicken in it. The two parts are the same search with a filter that every recipe
      * passes in one of them only, so together they are what Mealie finds, each recipe once.
      *
-     * @return null when this server does not take the filter
+     * @return null when this server does not take the filter, which only the first page says. On a later one that is
+     *     trouble like any other, since the same page of a plain search would leave out recipes that no page has shown.
      */
     private Page namesFirst(List<String> words, String asked, Order order, boolean inBook, int number) throws SourceException {
         StringBuilder every = new StringBuilder();
@@ -329,14 +334,14 @@ final class MealieSource implements RecipeSource {
             missing.append("nameNormalized NOT LIKE \"%").append(word).append("%\"");
         }
         Http.Response response = list(asked + "&queryFilter=" + encode(every.toString()), order, number);
-        if (refusedFilter(response)) return null;
+        if (refusedFilter(response) && number == 1) return null;
         Page named = page(response, inBook, number);
         int pages = (named.total + PAGE_SIZE - 1) / PAGE_SIZE;
         if (number < pages) return new Page(named.items, true, named.total);
         // The others begin on the last page of the names, which is seldom full, and go on from there.
         int next = number - Math.max(0, pages - 1);
         response = list(asked + "&queryFilter=" + encode(missing.toString()), order, next);
-        if (refusedFilter(response)) return null;
+        if (refusedFilter(response) && number == 1) return null;
         Page others = page(response, inBook, next);
         List<Summary> items = new ArrayList<>(named.items);
         items.addAll(others.items);
@@ -471,6 +476,7 @@ final class MealieSource implements RecipeSource {
         List<Recipe.Ingredient> list = new ArrayList<>();
         // Steps name a line by its reference id.
         Map<String, Recipe.Ingredient> byReference = new HashMap<>();
+        boolean saysOnHand = true;
         for (Object item : Json.list(recipe.get("recipeIngredient"))) {
             Map<String, Object> line = Json.object(item);
             // A title starts a section of the lines from this one on.
@@ -478,7 +484,12 @@ final class MealieSource implements RecipeSource {
             if (!title.isEmpty()) list.add(Recipe.Ingredient.header(title));
             Recipe.Ingredient ingredient = ingredient(line, unparsed);
             if (ingredient == null) continue;
-            if (bought(line) == null) ingredient = ingredient.kept();
+            try {
+                if (saysOnHand && bought(line) == null) ingredient = ingredient.kept();
+            } catch (SourceException unsaid) {
+                // The recipe shows without it, and the other lines do not ask again.
+                saysOnHand = false;
+            }
             list.add(ingredient);
             String reference = Json.text(line.get("referenceId")).trim();
             if (!reference.isEmpty() && !byReference.containsKey(reference)) byReference.put(reference, ingredient);
@@ -820,23 +831,25 @@ final class MealieSource implements RecipeSource {
      * its server sees to.
      */
     @Override
-    public boolean shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+    public List<Recipe.Ingredient> shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
         String uuid = id(recipeId);
         if (list == null || !ID.matcher(list).matches()) throw noList();
         Map<String, Object> recipe = Json.object(call("GET", "/api/recipes/" + uuid, null, true, true));
         boolean unparsed = Json.bool(Json.path(recipe, "settings", "disableAmount"), false);
         List<Recipe.Ingredient> left = new ArrayList<>(without);
-        List<Object> lines = Json.list(recipe.get("recipeIngredient"));
         List<Object> wanted = new ArrayList<>();
+        List<Recipe.Ingredient> went = new ArrayList<>();
         boolean whole = true;
-        for (Object item : lines) {
+        for (Object item : Json.list(recipe.get("recipeIngredient"))) {
             Map<String, Object> line = Json.object(item);
             Recipe.Ingredient ingredient = ingredient(line, unparsed);
-            Map<String, Object> bought = ingredient == null || takeOut(ingredient, left) ? null : bought(line);
+            Map<String, Object> bought = ingredient == null || ingredient.takeFrom(left) ? null : bought(line);
             if (bought != line) whole = false;
-            if (bought != null) wanted.add(bought);
+            if (bought == null) continue;
+            wanted.add(bought);
+            went.add(ingredient);
         }
-        if (wanted.isEmpty()) return false;
+        if (went.isEmpty()) return went;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("recipeId", uuid);
         double times = servings > 0 ? servings / servings(recipe) : 1;
@@ -855,24 +868,14 @@ final class MealieSource implements RecipeSource {
         // Mealie answers with the whole list, which nobody needs here and which can be long.
         String text = response.text().trim();
         if (!response.ok() || !(text.isEmpty() || text.startsWith("{") || text.startsWith("["))) answer(response, "POST", place, false);
-        return true;
-    }
-
-    /** Takes one line that says the same as this one from those left out, so of two that say the same each counts for one. */
-    private static boolean takeOut(Recipe.Ingredient ingredient, List<Recipe.Ingredient> left) {
-        for (int i = 0; i < left.size(); i++) {
-            if (!left.get(i).same(ingredient)) continue;
-            left.remove(i);
-            return true;
-        }
-        return false;
+        return went;
     }
 
     /**
      * A line without what the household has on hand: the line itself when that is nothing, and null when it is all of it.
      * One that stands for another recipe brings that recipe's own lines, each of which counts for itself.
      */
-    private Map<String, Object> bought(Map<String, Object> line) {
+    private Map<String, Object> bought(Map<String, Object> line) throws SourceException {
         if (onHand(Json.object(line.get("food")))) return null;
         List<Object> own = Json.list(Json.path(line, "referencedRecipe", "recipeIngredient"));
         List<Object> wanted = new ArrayList<>();
@@ -892,23 +895,16 @@ final class MealieSource implements RecipeSource {
     }
 
     /** Whether the household has a food on hand. A food names the households that do, and in older versions only says so. */
-    private boolean onHand(Map<String, Object> food) {
+    private boolean onHand(Map<String, Object> food) throws SourceException {
         if (Json.bool(food.get("onHand"), false)) return true;
         List<Object> households = Json.list(food.get("householdsWithIngredientFood"));
         return !households.isEmpty() && households.contains(householdSlug());
     }
 
-    /** The token's household as Mealie's foods name it, or an empty string when the server does not say. */
-    private String householdSlug() {
-        if (householdSlug == null) {
-            try {
-                user();
-            } catch (SourceException unsaid) {
-                return "";
-            }
-        }
-        String household = householdSlug;
-        return household == null ? "" : household;
+    /** The token's household as Mealie's foods name it, or an empty string when the server has none. */
+    private String householdSlug() throws SourceException {
+        if (householdSlug == null) user();
+        return householdSlug;
     }
 
     /** Mealie's refusals of a change to its shopping lists, in words that say so. Its others are the same as anywhere. */

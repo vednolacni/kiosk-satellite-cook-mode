@@ -114,7 +114,9 @@ public final class ShoppingTest {
         inTheWay();
         onHand();
         ownList();
+        changedRecipe();
         whichList();
+        severalRecipes();
         changes();
         System.out.println("ShoppingTest passed");
     }
@@ -224,6 +226,17 @@ public final class ShoppingTest {
         assert state() == Shopping.State.ON_HAND;
         cook.toggle(flour);
         assert state() == Shopping.State.REST;
+        // So it is when all of it went on the list and then was ticked, line by line, on the way out of the bag.
+        cook.shop();
+        takesAll();
+        cook.toggle(ui.model.ingredients.get(1));
+        cook.shop();
+        takesAll();
+        assert state() == Shopping.State.DONE;
+        cook.toggle(flour);
+        assert state() == Shopping.State.DONE;
+        cook.toggle(ui.model.ingredients.get(1));
+        assert state() == Shopping.State.ON_HAND;
 
         // Two lines that say the same are two to buy, and one of them ticked leaves the other.
         Recipe.Ingredient egg = line(1, "", "egg", "eggs", "");
@@ -515,14 +528,123 @@ public final class ShoppingTest {
         cook.close();
         net.runAll();
         assert ui.model.confirm == null && state() == Shopping.State.ADD;
-        // Another recipe takes the question along with the page it was on.
+        // The question goes with the page it was on, whatever turns that: a clap, the header, another recipe.
         cook.execute("openCookMode");
         cook.shop();
         net.runAll();
         assert ui.model.confirm != null;
+        cook.next();
+        assert ui.model.page == Model.Page.STEP && ui.model.confirm == null && ui.model.choices.isEmpty();
+        cook.choose(market);
+        assert net.queue.isEmpty();
+        cook.backToRecipe();
+        cook.shop();
+        net.runAll();
+        assert ui.model.confirm != null;
         cook.home();
+        assert ui.model.page == Model.Page.HOME && ui.model.confirm == null && ui.model.choices.isEmpty();
+        cook.backToPlan();
         openAgain("8");
-        assert ui.model.confirm == null && ui.model.choices.isEmpty();
+        assert ui.model.confirm == null && ui.model.choices.isEmpty() && state() == Shopping.State.ADD;
+
+        // All of it once more, and then on none of them, or the app does not answer: what went before is still there.
+        open(settings("Mealie", ""), CookTest.recipe());
+        source.lists.addAll(Arrays.asList(groceries, market));
+        cook.shop();
+        net.runAll();
+        cook.choose(market);
+        net.runAll();
+        assert state() == Shopping.State.DONE;
+        for (boolean answers : new boolean[] {true, false}) {
+            source.fail = answers ? null : new RecipeSource.SourceException(RecipeSource.SourceException.Kind.SERVER, "Mealie answered 500.");
+            cook.shop();
+            cook.confirm(true);
+            assert state() == Shopping.State.BUSY;
+            net.runAll();
+            assert ui.model.choices.isEmpty() != answers && (ui.model.banner == null) == answers;
+            cook.confirm(false);
+            assert state() == Shopping.State.DONE;
+        }
+        // Try again is still once more, so it does go, and is there twice.
+        source.fail = null;
+        source.lists.remove(market);
+        source.calls.clear();
+        cook.refresh();
+        net.runAll();
+        assert source.calls.equals(took("lists", "shop 7 for 4.0 on a without nothing")) && state() == Shopping.State.DONE && ui.model.banner == null : source.calls;
+    }
+
+    /** The app takes the recipe as it has it by then, which somebody may have changed since it was read here. */
+    static void changedRecipe() {
+        Recipe.Ingredient flour = line(200, "g", "flour", "", "");
+        Recipe.Ingredient eggs = line(2, "", "egg", "eggs", "");
+        Recipe.Ingredient milk = line(1, "l", "milk", "", "");
+        open(settings("Mealie", ""), of("7", flour, eggs));
+        source.lists.add(new RecipeSource.ShoppingList("a", "Groceries"));
+        source.recipe = of("7", line(200, "g", "flour", "", ""), milk);
+        cook.shop();
+        net.runAll();
+        // The eggs are in the recipe no longer, so the button does not go on offering them.
+        assert state() == Shopping.State.DONE;
+        // Read again it has the milk, and that is on the list too.
+        openAgain("8");
+        openAgain("7");
+        assert ui.model.ingredients.contains(milk) && state() == Shopping.State.DONE : state();
+        // The eggs come back, and are what is still to go.
+        source.recipe = of("7", flour, eggs, milk);
+        openAgain("8");
+        openAgain("7");
+        assert state() == Shopping.State.REST;
+        cook.shop();
+        net.runAll();
+        assert last(source.calls).equals("shop 7 for 2.0 on a without flour milk") && state() == Shopping.State.DONE : source.calls;
+    }
+
+    static Recipe of(String id, Recipe.Ingredient... lines) {
+        return new Recipe(id, "Dough", "", "", 2, "", 0, 0, "", "", Collections.singletonList(new Recipe.Step("", "Mix.", Recipe.Format.PLAIN, Arrays.asList(lines), 0)));
+    }
+
+    static String last(List<String> all) {
+        return all.get(all.size() - 1);
+    }
+
+    /** Two recipes on their way at once. What one could not do is not made good by the other. */
+    static void severalRecipes() {
+        open(settings("Mealie", ""), CookTest.recipe());
+        source.lists.add(new RecipeSource.ShoppingList("a", "Groceries"));
+        cook.shop();
+        Runnable first = net.queue.remove(0);
+        source.recipe = of("8", line(1, "l", "milk", "", ""));
+        cook.openRecipe(new RecipeSource.Summary("8", "Dough", "", 30));
+        net.runAll();
+        source.calls.clear();
+        cook.shop();
+        source.fail = new RecipeSource.SourceException(RecipeSource.SourceException.Kind.SERVER, "Mealie answered 500.");
+        first.run();
+        source.fail = null;
+        String trouble = "The ingredients of Pancakes could not all be put on the shopping list.";
+        assert trouble.equals(ui.model.banner) && host.statusError && state() == Shopping.State.BUSY : ui.model.banner;
+        net.runAll();
+        assert state() == Shopping.State.DONE && trouble.equals(ui.model.banner) && host.statusError && host.status.equals("Mealie answered 500.") : ui.model.banner + " " + host.status;
+        // Try again is about the one that failed, also after the other one went.
+        source.calls.clear();
+        cook.refresh();
+        net.runAll();
+        assert source.calls.equals(took("lists", "shop 7 for 4.0 on a without nothing")) && ui.model.banner == null && !host.statusError : source.calls + " " + host.status;
+
+        // Its trouble is on show no more once the cook has gone on, and then a recipe that went says that all is well.
+        open(settings("Mealie", ""), CookTest.recipe());
+        source.lists.add(new RecipeSource.ShoppingList("a", "Groceries"));
+        source.fail = new RecipeSource.SourceException(RecipeSource.SourceException.Kind.SERVER, "Mealie answered 500.");
+        cook.shop();
+        net.runAll();
+        source.fail = null;
+        source.recipe = of("8", line(1, "l", "milk", "", ""));
+        openAgain("8");
+        assert ui.model.banner == null;
+        cook.shop();
+        net.runAll();
+        assert state() == Shopping.State.DONE && !host.statusError : host.status;
     }
 
     /** The settings change while something is on its way, and the plugin stops. */
@@ -563,6 +685,27 @@ public final class ShoppingTest {
         assert ui.model.confirm != null;
         cook.configure(settings("Mealie", LIST));
         assert ui.model.confirm == null && ui.model.choices.isEmpty() && state() == Shopping.State.ADD;
+        // So does the question whether all of it is to go there once more. One about something else stays.
+        cook.shop();
+        takesAll();
+        cook.shop();
+        assert ui.model.confirm != null;
+        cook.configure(settings("Mealie", ""));
+        assert ui.model.confirm == null && state() == Shopping.State.ADD;
+        cook.startCooking();
+        cook.next();
+        cook.askEnd();
+        assert ui.model.confirm != null;
+        cook.configure(settings("Mealie", LIST));
+        assert ui.model.confirm != null;
+        cook.confirm(false);
+
+        // Mealie's lists are read, and by then the ingredients go elsewhere: nothing is written to the one before.
+        open(settings("Mealie", ""), CookTest.recipe());
+        cook.shop();
+        source.whileListed = () -> cook.configure(settings("Mealie", LIST));
+        net.runAll();
+        assert source.calls.equals(took("lists")) && state() == Shopping.State.ADD && ui.model.banner == null : source.calls;
 
         // A new token for the same server leaves what is on the list, and ends what was on its way through the old one.
         open(settings("Mealie", ""), CookTest.recipe());

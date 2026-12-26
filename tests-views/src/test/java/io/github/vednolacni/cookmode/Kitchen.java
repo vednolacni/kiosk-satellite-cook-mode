@@ -209,10 +209,12 @@ final class Kitchen implements RecipeSource {
         return new ArrayList<>(lists);
     }
 
-    @Override public boolean shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+    @Override public List<Recipe.Ingredient> shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
         maybeFail();
         shopped.add(recipeId + " for " + servings + " on " + list + " without " + without.size());
-        return true;
+        List<Recipe.Ingredient> went = new ArrayList<>(recipe(recipeId).ingredients());
+        went.removeIf(line -> line.header || line.onHand || without.contains(line));
+        return went;
     }
 
     @Override public Map<String, String> imageHeaders(String url) {

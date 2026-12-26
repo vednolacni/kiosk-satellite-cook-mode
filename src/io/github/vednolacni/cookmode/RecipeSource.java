@@ -252,9 +252,10 @@ interface RecipeSource {
      * of the recipe as it was read before. The app adds them up with what waits on the list, so asked twice it adds
      * them twice. NOT_FOUND when the recipe or the list is gone.
      *
-     * @return false when the household has everything on hand, as the app knows it, and so nothing was added
+     * @return the lines that went on the list, as the recipe has them now. None when the household has everything on
+     *     hand, as the app knows it.
      */
-    default boolean shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+    default List<Recipe.Ingredient> shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
         throw new SourceException(SourceException.Kind.UNSUPPORTED, "Cook Mode adds to no shopping list of this app.");
     }
 
@@ -270,6 +271,6 @@ interface RecipeSource {
      */
     Map<String, String> imageHeaders(String url);
 
-    /** Close open connections, so a stopping plugin is not held up by a slow server. */
+    /** Close open connections, so a stopping plugin is not held up by a slow server. The source is of no use after this. */
     void cancel();
 }

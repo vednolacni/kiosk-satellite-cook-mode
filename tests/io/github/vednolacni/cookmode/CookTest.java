@@ -300,22 +300,27 @@ public final class CookTest {
         public Recipe recipe(String id) throws SourceException { calls.add("recipe " + id); if (fail != null) throw fail; return recipe; }
         public void viewed(String id) { calls.add("viewed " + id); }
         public void cooked(String id, double servings) throws SourceException { calls.add("cooked " + id + " " + servings); if (fail != null) throw fail; }
-        /** The app's shopping lists, and whether all of a recipe is on hand when it is to go on one. */
+        /** The app's shopping lists, and whether all of a recipe is on hand when it is to go on one. The recipe is then as the app has it now. */
         final List<ShoppingList> lists = new ArrayList<>();
         boolean allOnHand;
-        public List<ShoppingList> shoppingLists() throws SourceException { calls.add("lists"); if (bug != null) throw bug; if (fail != null) throw fail; return new ArrayList<>(lists); }
+        /** Something that happens while they are read. */
+        Runnable whileListed = () -> {};
+        public List<ShoppingList> shoppingLists() throws SourceException { calls.add("lists"); whileListed.run(); if (bug != null) throw bug; if (fail != null) throw fail; return new ArrayList<>(lists); }
         public ShoppingList newShoppingList(String name) {
             calls.add("new list " + name);
             lists.add(new ShoppingList("made", name));
             return lists.get(lists.size() - 1);
         }
-        public boolean shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+        public List<Recipe.Ingredient> shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
             StringBuilder names = new StringBuilder();
             for (Recipe.Ingredient line : without) names.append(" ").append(line.food);
             calls.add("shop " + recipeId + " for " + servings + " on " + list + " without" + (names.length() == 0 ? " nothing" : names));
             if (bug != null) throw bug;
             if (fail != null) throw fail;
-            return !allOnHand;
+            List<Recipe.Ingredient> went = new ArrayList<>();
+            List<Recipe.Ingredient> left = new ArrayList<>(without);
+            if (!allOnHand) for (Recipe.Ingredient line : recipe.ingredients()) if (!line.header && !line.takeFrom(left)) went.add(line);
+            return went;
         }
         /** What a picture needs sent along. Tandoor's and Mealie's need nothing, Norish's its key. */
         Map<String, String> headers = Collections.emptyMap();
@@ -1828,11 +1833,15 @@ public final class CookTest {
         net.runAll();
         assert "recipes stew NAME 1".equals(last(source.calls)) && ui.model.cookbook.isEmpty() && ui.model.recipes.size() == 2 : source.calls;
 
-        // The list that does not come says why, and stays the chosen cookbook's. The cookbooks that do not come say nothing.
+        // The list that does not come says why, and stays the chosen cookbook's. What was on show is no answer to it, and
+        // the next page of the one would go under the other. The cookbooks that do not come say nothing.
+        assert ui.model.recipesMore;
         source.fail = down();
         cook.showCookbook(sunday);
         net.runAll();
-        assert Strings.ENGLISH.problemNetwork.equals(ui.model.banner) && "b1".equals(ui.model.cookbook);
+        assert Strings.ENGLISH.problemNetwork.equals(ui.model.banner) && "b1".equals(ui.model.cookbook) && ui.model.recipes.isEmpty() && !ui.model.recipesMore;
+        cook.loadMore();
+        assert net.queue.isEmpty();
         source.fail = null;
         cook.refresh();
         net.runAll();

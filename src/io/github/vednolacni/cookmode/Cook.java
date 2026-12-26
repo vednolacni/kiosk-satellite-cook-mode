@@ -202,6 +202,8 @@ final class Cook implements Ui.Actions {
     private int recipesPage;
     private boolean recipesMore;
     private boolean recipesLoading;
+    /** What the list on show answers: the words, the order and the cookbook it was asked for with. Null without one. */
+    private String recipesOf;
     private int listGeneration;
     /** The app's cookbooks, and the id of the one the list is out of, or an empty string for every recipe. */
     private List<RecipeSource.Cookbook> cookbooks = Collections.emptyList();
@@ -256,6 +258,10 @@ final class Cook implements Ui.Actions {
     private Runnable confirmed;
     private String confirmText;
     private String confirmLabel;
+    /** The page that the question was asked on, which it does not outlast. */
+    private Model.Page askedOn;
+    /** It is about the shopping, so it goes when the shopping goes another way. */
+    private boolean askedToShop;
     /** The shopping lists the question on show is about, and what the choice of one does. */
     private List<RecipeSource.ShoppingList> choices = Collections.emptyList();
     private Consumer<RecipeSource.ShoppingList> chosen;
@@ -500,6 +506,7 @@ final class Cook implements Ui.Actions {
             chooseOn = null;
             recipes = new ArrayList<>();
             recipesPage = 0;
+            recipesOf = null;
             banner = null;
             cookbooks = Collections.emptyList();
             cookbook = "";
@@ -543,7 +550,7 @@ final class Cook implements Ui.Actions {
         }
         if (shopping.use(source, settings, strings)) {
             // It was about a list that is not the one set now.
-            if (!choices.isEmpty()) answered();
+            if (askedToShop) answered();
             if (bannerOwner == Trouble.SHOP) clearBanner();
         }
         report();
@@ -1008,6 +1015,7 @@ final class Cook implements Ui.Actions {
         final String text = query;
         final RecipeSource.Order sort = order;
         final String book = cookbook;
+        final String question = book + "\n" + sort + "\n" + text;
         recipesLoading = true;
         background(() -> {
             RecipeSource.Page read = null;
@@ -1032,6 +1040,7 @@ final class Cook implements Ui.Actions {
                     }
                     recipesPage = number;
                     recipesMore = read.more;
+                    recipesOf = question;
                     cleared(Trouble.LIST);
                 } else if (problem.kind == RecipeSource.SourceException.Kind.NOT_FOUND && !book.isEmpty()) {
                     // The cookbook was deleted since its chip came, so the list is of every recipe again.
@@ -1039,6 +1048,13 @@ final class Cook implements Ui.Actions {
                     loadRecipes(1);
                     loadCookbooks();
                 } else {
+                    if (!question.equals(recipesOf)) {
+                        // What is on show answers something else, and the next page of this would go under it.
+                        recipes = new ArrayList<>();
+                        recipesPage = 0;
+                        recipesMore = false;
+                        recipesOf = null;
+                    }
                     failed(problem, Trouble.LIST);
                 }
                 if (page == Model.Page.HOME) changed();
@@ -1627,6 +1643,7 @@ final class Cook implements Ui.Actions {
         final Recipe meal = recipe;
         if (shopping.state(meal, checked) == Shopping.State.DONE) {
             ask(strings.shopAgainAsk, strings.shopAgain, () -> shopping.addAgain(meal, servings, checked));
+            askedToShop = true;
             return;
         }
         shopping.add(meal, servings, checked);
@@ -1650,6 +1667,8 @@ final class Cook implements Ui.Actions {
             choices = Collections.unmodifiableList(new ArrayList<>(lists));
             Cook.this.chosen = chosen;
             confirmText = strings.shopWhich;
+            askedOn = page;
+            askedToShop = true;
         }
 
         @Override public void failed(Recipe of, RecipeSource.SourceException problem) {
@@ -1657,8 +1676,9 @@ final class Cook implements Ui.Actions {
             banner = String.format(strings.shopFailed, CardData.clip(of.name, TRAIL_MOST));
         }
 
+        /** What another recipe could not put there is still so, and the banner that says it has the way to try again. */
         @Override public void done() {
-            cleared(Trouble.SHOP);
+            if (bannerOwner != Trouble.SHOP || !shopping.failed()) cleared(Trouble.SHOP);
         }
     }
 
@@ -2462,6 +2482,7 @@ final class Cook implements Ui.Actions {
         confirmText = question;
         confirmLabel = yes;
         confirmed = action;
+        askedOn = page;
         changed();
     }
 
@@ -2470,6 +2491,7 @@ final class Cook implements Ui.Actions {
         confirmed = null;
         confirmText = null;
         confirmLabel = null;
+        askedToShop = false;
         choices = Collections.emptyList();
         chosen = null;
     }
@@ -2512,6 +2534,8 @@ final class Cook implements Ui.Actions {
     // What the view shows.
 
     private void changed() {
+        // A gesture, a command or the header can turn the page behind a question, which is then about nothing on show.
+        if (confirmText != null && page != askedOn) answered();
         version++;
         render();
         saveSoon();

@@ -46,7 +46,7 @@ final class Shopping {
         /** Not everything went on the list, and why. */
         void failed(Recipe recipe, RecipeSource.SourceException problem);
 
-        /** Everything did. */
+        /** Everything did, for one recipe. */
         void done();
     }
 
@@ -82,6 +82,8 @@ final class Shopping {
         /** What is still to go, and what is to stay off the list. */
         final List<Recipe.Ingredient> lines;
         final List<Recipe.Ingredient> without;
+        /** It is all there and goes once more, so what is remembered of the recipe starts anew with the first of it that goes. */
+        boolean again;
         /** The app's list it goes on, or null until that is known. */
         String list;
         /** The items for Home Assistant, or null until its list is known to take them, and how many of them it has. */
@@ -157,42 +159,45 @@ final class Shopping {
         List<Went> gone = gone(recipe);
         boolean bought = false;
         boolean onHand = false;
-        for (Went each : gone) {
-            if (each.onHand == null) bought = true;
-            else onHand = true;
-        }
         boolean some = false;
         boolean rest = false;
         for (Recipe.Ingredient line : recipe.ingredients()) {
             if (line.header) continue;
-            if (ticked.contains(line) || takeOut(line, gone)) some = true;
-            else if (line.onHand) onHand = true;
+            boolean have = ticked.contains(line);
+            Went before = have ? null : takeOut(line, gone);
+            if (have || before != null) some = true;
+            if (before != null && before.onHand == null) bought = true;
+            else if (have || before != null || line.onHand) onHand = true;
             else if (says(line)) rest = true;
         }
         if (rest) return some ? State.REST : State.ADD;
-        return bought ? State.DONE : some || onHand ? State.ON_HAND : State.NONE;
+        return bought ? State.DONE : onHand ? State.ON_HAND : State.NONE;
     }
 
     /** What is not ticked and not on the list yet goes there now, for so many servings. */
     void add(Recipe recipe, double servings, Set<Recipe.Ingredient> ticked) {
-        State state = state(recipe, ticked);
-        if (state != State.ADD && state != State.REST) return;
-        List<Went> gone = gone(recipe);
-        List<Recipe.Ingredient> lines = new ArrayList<>();
-        List<Recipe.Ingredient> without = new ArrayList<>();
-        for (Recipe.Ingredient line : recipe.ingredients()) {
-            if (line.header) continue;
-            if (ticked.contains(line) || takeOut(line, gone)) without.add(line);
-            else if (!line.onHand && says(line)) lines.add(line);
-        }
-        begin(new Errand(recipe, servings, lines, without));
+        add(recipe, servings, ticked, gone(recipe), false);
     }
 
     /** The same once more, though it is all there. */
     void addAgain(Recipe recipe, double servings, Set<Recipe.Ingredient> ticked) {
-        if (running.containsKey(recipe.id)) return;
-        went.remove(recipe.id);
-        add(recipe, servings, ticked);
+        add(recipe, servings, ticked, new ArrayList<>(), true);
+    }
+
+    private void add(Recipe recipe, double servings, Set<Recipe.Ingredient> ticked, List<Went> gone, boolean again) {
+        State state = state(recipe, ticked);
+        if (state == State.NONE || state == State.BUSY) return;
+        List<Recipe.Ingredient> lines = new ArrayList<>();
+        List<Recipe.Ingredient> without = new ArrayList<>();
+        for (Recipe.Ingredient line : recipe.ingredients()) {
+            if (line.header) continue;
+            if (ticked.contains(line) || takeOut(line, gone) != null) without.add(line);
+            else if (!line.onHand && says(line)) lines.add(line);
+        }
+        if (lines.isEmpty()) return;
+        Errand errand = new Errand(recipe, servings, lines, without);
+        errand.again = again;
+        begin(errand);
     }
 
     /** The one that failed last goes on with what is still to go. */
@@ -200,12 +205,18 @@ final class Shopping {
         Errand before = failed;
         if (before == null || running.containsKey(before.recipe.id)) return;
         Errand again = new Errand(before.recipe, before.servings, before.lines, before.without);
+        again.again = before.again;
         again.list = before.list;
         begin(again);
     }
 
+    /** Whether something did not go on the list, and nobody has tried that recipe again. */
+    boolean failed() {
+        return failed != null;
+    }
+
     private void begin(Errand errand) {
-        failed = null;
+        if (failed != null && failed.recipe.id.equals(errand.recipe.id)) failed = null;
         running.put(errand.recipe.id, errand);
         if (settings.todoList.isEmpty()) send(errand);
         else goOn(errand);
@@ -246,14 +257,13 @@ final class Shopping {
         return Math.abs(clock.millis() - each.at) < KEPT_MS;
     }
 
-    /** Takes out one that went with a line that says the same. The recipe may have been read again since, and of two lines that say the same each goes for itself. */
-    private static boolean takeOut(Recipe.Ingredient line, List<Went> gone) {
-        for (int i = 0; i < gone.size(); i++) {
-            if (!gone.get(i).line.same(line)) continue;
-            gone.remove(i);
-            return true;
-        }
-        return false;
+    /**
+     * Takes out one that went with a line that says the same, or gives null. The recipe may have been read again since,
+     * and of two lines that say the same each goes for itself.
+     */
+    private static Went takeOut(Recipe.Ingredient line, List<Went> gone) {
+        for (int i = 0; i < gone.size(); i++) if (gone.get(i).line.same(line)) return gone.remove(i);
+        return null;
     }
 
     private void went(Errand errand, List<Recipe.Ingredient> lines, boolean onHand) {
@@ -263,6 +273,8 @@ final class Shopping {
             for (Iterator<Went> each = of.iterator(); each.hasNext();) if (!counts(each.next())) each.remove();
             if (of.isEmpty()) all.remove();
         }
+        if (errand.again) went.remove(errand.recipe.id);
+        errand.again = false;
         List<Went> now = went.get(errand.recipe.id);
         if (now == null) went.put(errand.recipe.id, now = new ArrayList<>());
         for (Recipe.Ingredient line : lines) now.add(new Went(line, clock.millis(), onHand ? errand.recipe : null));
@@ -276,7 +288,11 @@ final class Shopping {
 
     // The recipe app's own list.
 
-    /** The app takes the recipe as a whole, so all of it is on the list or nothing. */
+    /**
+     * The app takes the recipe as a whole, so all of it is on the list or nothing. It is the recipe as the app has it by
+     * then, so what counts as gone is what the app says went. The other lines in hand were taken out of it since, or are
+     * on hand after all, and there is nothing to buy in them.
+     */
     private void send(Errand errand) {
         final RecipeSource from = source;
         final String chosen = errand.list;
@@ -284,11 +300,15 @@ final class Shopping {
         owner.background(() -> {
             String list = chosen;
             List<RecipeSource.ShoppingList> lists = Collections.emptyList();
-            boolean bought = false;
+            List<Recipe.Ingredient> bought = Collections.emptyList();
             RecipeSource.SourceException problem = null;
             try {
                 if (list == null) {
                     lists = from.shoppingLists();
+                    synchronized (lock) {
+                        // It goes another way since, or nowhere.
+                        if (!runs(errand)) return;
+                    }
                     if (lists.isEmpty()) list = from.newShoppingList(name).id;
                     else if (lists.size() == 1) list = lists.get(0).id;
                 }
@@ -309,7 +329,10 @@ final class Shopping {
                     owner.choose(errand.recipe, lists, each -> chosen(errand, each));
                     owner.changed();
                 } else {
-                    went(errand, new ArrayList<>(errand.lines), !bought);
+                    List<Recipe.Ingredient> not = new ArrayList<>(errand.lines);
+                    for (Recipe.Ingredient line : bought) line.takeFrom(not);
+                    went(errand, bought, false);
+                    went(errand, not, true);
                     finish(errand);
                 }
             }

@@ -94,6 +94,16 @@ final class Recipe {
                 && foodPlural.equals(other.foodPlural) && note.equals(other.note) && raw.equals(other.raw) && unitKey.equals(other.unitKey) && pluralOverOne == other.pluralOverOne;
         }
 
+        /** Takes one line that says the same out of these, so of two that say the same each counts for one. False when there is none. */
+        boolean takeFrom(List<Ingredient> lines) {
+            for (int i = 0; i < lines.size(); i++) {
+                if (!lines.get(i).same(this)) continue;
+                lines.remove(i);
+                return true;
+            }
+            return false;
+        }
+
         /** The amount for these servings as text, such as 1½, or an empty string. */
         String amountText(double factor, boolean decimalComma) {
             return hasAmount() ? Amounts.format(amount * factor, decimalComma) : "";
