@@ -35,6 +35,8 @@ final class Recipe {
         final String unitKey;
         /** Plural names only for more than one, as Mealie writes them: ½ cup, 2 cups. Otherwise for anything but one. */
         final boolean pluralOverOne;
+        /** The household has this food, or never shops for it, as its app keeps. It stays off a shopping list. */
+        final boolean onHand;
 
         Ingredient(boolean header, double amount, String unit, String unitPlural, String food, String foodPlural, String note, String raw) {
             this(header, amount, unit, unitPlural, food, foodPlural, note, raw, "");
@@ -45,7 +47,12 @@ final class Recipe {
         }
 
         Ingredient(boolean header, double amount, String unit, String unitPlural, String food, String foodPlural, String note, String raw, String unitKey, boolean pluralOverOne) {
+            this(header, amount, unit, unitPlural, food, foodPlural, note, raw, unitKey, pluralOverOne, false);
+        }
+
+        private Ingredient(boolean header, double amount, String unit, String unitPlural, String food, String foodPlural, String note, String raw, String unitKey, boolean pluralOverOne, boolean onHand) {
             this.pluralOverOne = pluralOverOne;
+            this.onHand = onHand;
             this.header = header;
             this.amount = amount;
             this.unit = unit;
@@ -61,8 +68,30 @@ final class Recipe {
             return new Ingredient(true, Double.NaN, "", "", title, "", "", title);
         }
 
+        /** The same line of a food that is on hand. */
+        Ingredient kept() {
+            return new Ingredient(header, amount, unit, unitPlural, food, foodPlural, note, raw, unitKey, pluralOverOne, true);
+        }
+
         boolean hasAmount() {
             return !header && !Double.isNaN(amount) && amount > 0;
+        }
+
+        /** One line with the amounts of both, or null when they are of different units. A line without an amount adds nothing to the other's. */
+        Ingredient plus(Ingredient other) {
+            if (!other.hasAmount()) return this;
+            if (!hasAmount()) return other;
+            if (!unit.equalsIgnoreCase(other.unit) || !unitKey.equals(other.unitKey)) return null;
+            return new Ingredient(header, amount + other.amount, unit, unitPlural, food, foodPlural, note, raw, unitKey, pluralOverOne, onHand);
+        }
+
+        /**
+         * Whether the other line says the same, as this one does after the recipe was read again. It is no equals, since two
+         * lines of a recipe that say the same are still two to tick off. What is on hand can change in between.
+         */
+        boolean same(Ingredient other) {
+            return header == other.header && Double.compare(amount, other.amount) == 0 && unit.equals(other.unit) && unitPlural.equals(other.unitPlural) && food.equals(other.food)
+                && foodPlural.equals(other.foodPlural) && note.equals(other.note) && raw.equals(other.raw) && unitKey.equals(other.unitKey) && pluralOverOne == other.pluralOverOne;
         }
 
         /** The amount for these servings as text, such as 1½, or an empty string. */
@@ -76,7 +105,15 @@ final class Recipe {
          * without an amount.
          */
         String measure(double factor, Language language) {
-            String amount = amountText(factor, language.decimalComma);
+            return measure(factor, amountText(factor, language.decimalComma), language);
+        }
+
+        /** The same with the amount in digits alone, such as 1.5 cups. Where there is none, words such as "to taste" say nothing of how much. */
+        String digits(double factor, Language language) {
+            return hasAmount() ? measure(factor, Amounts.digits(amount * factor, language.decimalComma), language) : "";
+        }
+
+        private String measure(double factor, String amount, Language language) {
             if (!unitKey.isEmpty()) {
                 String words = Units.words(unitKey, language);
                 if (!words.isEmpty()) return amount.isEmpty() ? words : amount + " " + words;
@@ -95,6 +132,11 @@ final class Recipe {
             String foodName = plural(factor) && !foodPlural.isEmpty() ? foodPlural : food;
             if (foodName.isEmpty()) return (note.isEmpty() ? rawName() : note).trim();
             return (note.isEmpty() ? foodName : foodName + ", " + note).trim();
+        }
+
+        /** The same without the note, but for a line that has nothing else: "flour". */
+        String food(double factor) {
+            return (food.trim().isEmpty() ? name(factor) : plural(factor) && !foodPlural.isEmpty() ? foodPlural : food).trim();
         }
 
         /** With nothing else to go on, the line as first written, without the amount and unit that are shown scaled beside it. */

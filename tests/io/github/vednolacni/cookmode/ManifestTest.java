@@ -47,6 +47,7 @@ public final class ManifestTest {
         assert Files.exists(Paths.get("assets", Json.text(manifest.get("icon"))));
         Set<String> earlier = new HashSet<>();
         Set<String> secrets = new HashSet<>();
+        Map<String, List<Object>> options = new HashMap<>();
         for (Object item : Json.list(manifest.get("settings"))) {
             Map<String, Object> setting = Json.object(item);
             String key = Json.text(setting.get("key"));
@@ -55,9 +56,18 @@ public final class ManifestTest {
             if (!when.isEmpty()) {
                 String target = Json.text(when.get("key"));
                 assert earlier.contains(target) && !secrets.contains(target) : key + " depends on " + target;
+                assert !options.containsKey(target) || options.get(target).contains(when.containsKey("equals") ? when.get("equals") : when.get("notEquals")) : key + " depends on " + when;
             }
             if ("select".equals(setting.get("type"))) {
-                assert Json.list(setting.get("options")).contains(setting.get("default")) : key;
+                options.put(key, Json.list(setting.get("options")));
+                assert options.get(key).size() <= 32 && options.get(key).contains(setting.get("default")) : key;
+            }
+            if ("entity".equals(setting.get("type"))) {
+                // KS lists the entities of one to eight domains, for a plugin that may read what Home Assistant has.
+                List<Object> domains = Json.list(setting.get("domains"));
+                assert "".equals(setting.get("default")) && Json.list(manifest.get("capabilities")).contains("host.read") : key;
+                assert !domains.isEmpty() && domains.size() <= 8 : key;
+                for (Object domain : domains) assert Json.text(domain).matches("[a-z][a-z0-9_]*") : key + " " + domain;
             }
             if ("secret".equals(setting.get("type"))) {
                 assert "".equals(setting.get("default")) : key;

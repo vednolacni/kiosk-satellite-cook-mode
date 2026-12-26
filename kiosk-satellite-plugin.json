@@ -198,6 +198,29 @@
       "description": "Warm kitchen gives the panel a cream or deep brown ground and a herb green, after Norish's look. The timer card over the dashboard keeps the kiosk's colors."
     },
     {
+      "key": "todoList",
+      "type": "entity",
+      "title": "Home Assistant to-do list",
+      "default": "",
+      "domains": [
+        "todo"
+      ],
+      "group": "Shopping list",
+      "description": "Choose one, and a button on a recipe's page puts its ingredients there, without those ticked off. Any to-do list of Home Assistant works, such as its Shopping List, Bring! or Todoist, through Kiosk Satellite's own connection. Leave it empty for no button."
+    },
+    {
+      "key": "appShopping",
+      "type": "boolean",
+      "title": "Use Mealie's shopping list",
+      "default": true,
+      "group": "Shopping list",
+      "visibleWhen": {
+        "key": "recipeApp",
+        "equals": "Mealie"
+      },
+      "description": "The button puts the ingredients on a shopping list in Mealie. A Home Assistant list chosen above is used instead."
+    },
+    {
       "key": "alarmTone",
       "type": "select",
       "title": "Timer sound",

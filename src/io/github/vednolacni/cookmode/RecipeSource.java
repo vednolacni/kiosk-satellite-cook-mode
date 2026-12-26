@@ -149,6 +149,29 @@ interface RecipeSource {
         }
     }
 
+    /** A shopping list of the app's own. */
+    final class ShoppingList {
+        final String id;
+        /** Empty for one that its app has no name for. */
+        final String name;
+
+        ShoppingList(String id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        /** By value, like Planned. */
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof ShoppingList)) return false;
+            ShoppingList list = (ShoppingList) other;
+            return Objects.equals(id, list.id) && Objects.equals(name, list.name);
+        }
+
+        @Override public int hashCode() {
+            return Objects.hash(id, name);
+        }
+    }
+
     /** One page of a recipe list. */
     final class Page {
         final List<Summary> items;
@@ -213,6 +236,27 @@ interface RecipeSource {
     }
 
     Recipe recipe(String id) throws SourceException;
+
+    /** The app's shopping lists, in its own order. None for an app that keeps none, or none the plugin adds to. */
+    default List<ShoppingList> shoppingLists() throws SourceException {
+        return Collections.emptyList();
+    }
+
+    /** Makes a shopping list with this name. Throws UNSUPPORTED when the plugin cannot in this app. */
+    default ShoppingList newShoppingList(String name) throws SourceException {
+        throw new SourceException(SourceException.Kind.UNSUPPORTED, "Cook Mode adds to no shopping list of this app.");
+    }
+
+    /**
+     * Puts a recipe's ingredients for these servings on a shopping list, all but the lines in without, which are lines
+     * of the recipe as it was read before. The app adds them up with what waits on the list, so asked twice it adds
+     * them twice. NOT_FOUND when the recipe or the list is gone.
+     *
+     * @return false when the household has everything on hand, as the app knows it, and so nothing was added
+     */
+    default boolean shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+        throw new SourceException(SourceException.Kind.UNSUPPORTED, "Cook Mode adds to no shopping list of this app.");
+    }
 
     /** Tell the app the recipe was opened, for its recently viewed list. Optional: does nothing when unsupported. */
     void viewed(String recipeId) throws SourceException;

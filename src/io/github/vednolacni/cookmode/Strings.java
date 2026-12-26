@@ -98,6 +98,19 @@ final class Strings {
     final String noTimers;
     /** Where a search in one cookbook finds nothing, the way to look in all of them. */
     final String searchAll;
+    /** What the button by the ingredients says: before a tap, once some are ticked or on the list, on the way, when they are there, and when there is nothing to buy. */
+    final String shop;
+    final String shopRest;
+    final String shopping;
+    final String shopped;
+    final String shopOnHand;
+    final String shopWhich;
+    final String shopAgainAsk;
+    final String shopAgain;
+    /** The name of a new list, and of one that has none. */
+    final String shoppingList;
+    /** Takes the recipe's name. */
+    final String shopFailed;
     private final DateTimeFormatter longDate;
     private final DateTimeFormatter shortDate;
     /** The meal slots of Norish and Mealie in this language, by the name the app sends. Empty where they stay as they come. */
@@ -130,6 +143,8 @@ final class Strings {
         "{app} refused the API {key}. If it has worked before, wait up to an hour: Norish 0.25 refuses a good {key} after 500 requests with no hour's pause. Otherwise create a new one under Settings > User > API keys.",
         "Delete", "Fewer servings", "More servings", "Start timer %s", "Back to the recipes", "Nothing is cooking.", "No timers.",
         "Search all recipes",
+        "Add to shopping list", "Add the rest to shopping list", "Adding…", "On the shopping list", "All of it is on hand", "Which shopping list?",
+        "The ingredients are already on the shopping list. Add them again?", "Add again", "Shopping list", "The ingredients of %s could not all be put on the shopping list.",
         "Breakfast", "Lunch", "Dinner", "Snack", "Side", "Drink", "Dessert",
     };
 
@@ -155,6 +170,8 @@ final class Strings {
         "{app} je zavrnil {key} API. Če je prej deloval, počakaj do eno uro: Norish 0.25 zavrne tudi veljaven {key}, ki je poslal 500 zahtev brez urnega premora. Sicer ustvari novega v Norishu pod Settings > User > API keys.",
         "Izbriši", "Manj porcij", "Več porcij", "Zaženi časovnik %s", "Nazaj na recepte", "Nič se ne kuha.", "Ni časovnikov.",
         "Išči med vsemi recepti",
+        "Na nakupovalni seznam", "Ostale na nakupovalni seznam", "Dodajam …", "Na nakupovalnem seznamu", "Vse je že pri roki", "Na kateri nakupovalni seznam?",
+        "Sestavine so že na nakupovalnem seznamu. Jih dodam še enkrat?", "Dodaj še enkrat", "Nakupovalni seznam", "Vseh sestavin recepta »%s« ni bilo mogoče dodati na nakupovalni seznam.",
         "Zajtrk", "Kosilo", "Večerja", "Prigrizek", "Priloga", "Pijača", "Sladica",
     };
 
@@ -185,6 +202,8 @@ final class Strings {
         "{app} a refusé {the key}. Si elle a déjà fonctionné, attendez jusqu’à une heure : Norish 0.25 refuse même une bonne clé après 500 requêtes sans pause d’une heure. Sinon, créez-en une nouvelle sous Settings > User > API keys.",
         "Effacer", "Moins de portions", "Plus de portions", "Lancer le minuteur %s", "Retour aux recettes", "Aucune recette en cours.", "Aucun minuteur.",
         "Chercher dans toutes les recettes",
+        "Ajouter aux courses", "Ajouter le reste aux courses", "Ajout…", "Ajouté aux courses", "Vous avez déjà tout", "Quelle liste de courses ?",
+        "Les ingrédients sont déjà sur la liste de courses. Les ajouter encore une fois ?", "Ajouter encore", "Liste de courses", "Les ingrédients de « %s » n’ont pas tous pu être ajoutés à la liste de courses.",
         "Petit-déjeuner", "Déjeuner", "Dîner", "Collation", "Accompagnement", "Boisson", "Dessert",
     };
 
@@ -211,6 +230,8 @@ final class Strings {
         "{app} hat den API-{key} abgelehnt. Falls er zuvor funktioniert hat, warte bis zu einer Stunde: Norish 0.25 lehnt einen gültigen {key} nach 500 Anfragen ab, wenn keine einstündige Pause eingelegt wurde. Erstelle andernfalls unter Einstellungen > Benutzer > API-Schlüssel einen neuen.",
         "Löschen", "Weniger Portionen", "Mehr Portionen", "Timer %s starten", "Zurück zu den Rezepten", "Es wird gerade nichts gekocht.", "Keine Timer vorhanden.",
         "Alle Rezepte durchsuchen",
+        "Auf die Einkaufsliste", "Rest auf die Einkaufsliste", "Wird hinzugefügt…", "Auf der Einkaufsliste", "Alles ist vorrätig", "Auf welche Einkaufsliste?",
+        "Die Zutaten stehen bereits auf der Einkaufsliste. Noch einmal hinzufügen?", "Noch einmal hinzufügen", "Einkaufsliste", "Die Zutaten von %s konnten nicht alle auf die Einkaufsliste gesetzt werden.",
         "Frühstück", "Mittagessen", "Abendessen", "Snack", "Beilage", "Getränk", "Dessert",
     };
 
@@ -435,6 +456,16 @@ final class Strings {
         nothingCooking = words[i++];
         noTimers = words[i++];
         searchAll = words[i++];
+        shop = words[i++];
+        shopRest = words[i++];
+        shopping = words[i++];
+        shopped = words[i++];
+        shopOnHand = words[i++];
+        shopWhich = words[i++];
+        shopAgainAsk = words[i++];
+        shopAgain = words[i++];
+        shoppingList = words[i++];
+        shopFailed = words[i++];
     }
 
     private static Strings pick(Settings.App app, Strings tandoor, Strings norish, Strings mealie, Strings anylist) {

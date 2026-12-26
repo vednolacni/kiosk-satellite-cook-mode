@@ -186,8 +186,11 @@ final class TandoorSource implements RecipeSource {
             Map<String, Object> unit = Json.object(ingredient.get("unit"));
             double amount = Json.number(ingredient.get("amount"), Double.NaN);
             if (Json.bool(ingredient.get("no_amount"), false) || amount == 0) amount = Double.NaN;
-            ingredients.add(new Recipe.Ingredient(false, amount, Json.text(unit.get("name")), Json.text(unit.get("plural_name")),
-                Json.text(food.get("name")), Json.text(food.get("plural_name")), note, Json.text(ingredient.get("original_text"))));
+            Recipe.Ingredient line = new Recipe.Ingredient(false, amount, Json.text(unit.get("name")), Json.text(unit.get("plural_name")),
+                Json.text(food.get("name")), Json.text(food.get("plural_name")), note, Json.text(ingredient.get("original_text")));
+            // Tandoor's own shopping leaves both out: what the household has, and what it never shops for, such as water.
+            boolean onHand = Json.bool(food.get("food_onhand"), false) || Json.bool(food.get("ignore_shopping"), false);
+            ingredients.add(onHand ? line.kept() : line);
         }
         String html = capped(Json.text(step.get("instructions_markdown")));
         String instruction = capped(Json.text(step.get("instruction")));

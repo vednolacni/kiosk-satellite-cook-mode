@@ -39,10 +39,10 @@ public final class TandoorTest {
         + "{\"id\":1,\"name\":\"\",\"instruction\":\"Brown {{ ingredients[1] }}\",\"instructions_markdown\":\"<p>Brown <scalable-number v-bind:number=\\\"500.0\\\" v-bind:factor=\\\"ingredient_factor\\\"></scalable-number> g beef and "
         + "<plural-name singular=\\\"onion\\\" plural=\\\"onions\\\" v-bind:amount=\\\"2.0\\\" v-bind:factor=\\\"ingredient_factor\\\" :no-amount=\\\"false\\\"></plural-name> for 10 min.<br />\\nThen stir &amp; season.</p>\","
         + "\"time\":10,\"order\":0,\"show_as_header\":false,\"step_recipe\":null,\"step_recipe_data\":null,\"ingredients\":["
-        + "{\"id\":11,\"food\":{\"id\":1,\"name\":\"onion\",\"plural_name\":\"onions\"},\"unit\":null,\"amount\":2.0,\"note\":\"\",\"is_header\":false,\"no_amount\":false,\"original_text\":\"2 onions\"},"
-        + "{\"id\":12,\"food\":{\"id\":2,\"name\":\"beef\",\"plural_name\":null},\"unit\":{\"id\":1,\"name\":\"g\",\"plural_name\":null},\"amount\":500.0,\"note\":\"cubed\",\"is_header\":false,\"no_amount\":false,\"original_text\":\"500 g beef\"},"
+        + "{\"id\":11,\"food\":{\"id\":1,\"name\":\"onion\",\"plural_name\":\"onions\",\"ignore_shopping\":false,\"food_onhand\":false},\"unit\":null,\"amount\":2.0,\"note\":\"\",\"is_header\":false,\"no_amount\":false,\"original_text\":\"2 onions\"},"
+        + "{\"id\":12,\"food\":{\"id\":2,\"name\":\"beef\",\"plural_name\":null,\"ignore_shopping\":false,\"food_onhand\":true},\"unit\":{\"id\":1,\"name\":\"g\",\"plural_name\":null},\"amount\":500.0,\"note\":\"cubed\",\"is_header\":false,\"no_amount\":false,\"original_text\":\"500 g beef\"},"
         + "{\"id\":13,\"food\":null,\"unit\":null,\"amount\":0,\"note\":\"Spices\",\"is_header\":true,\"no_amount\":false,\"original_text\":\"\"},"
-        + "{\"id\":14,\"food\":{\"id\":3,\"name\":\"salt\",\"plural_name\":null},\"unit\":null,\"amount\":0,\"note\":\"to taste\",\"is_header\":false,\"no_amount\":true,\"original_text\":\"salt\"}]},"
+        + "{\"id\":14,\"food\":{\"id\":3,\"name\":\"salt\",\"plural_name\":null,\"ignore_shopping\":true,\"food_onhand\":false},\"unit\":null,\"amount\":0,\"note\":\"to taste\",\"is_header\":false,\"no_amount\":true,\"original_text\":\"salt\"}]},"
         + "{\"id\":2,\"name\":\"Sauce\",\"instruction\":\"Mix {{ ingredients[0] }} well\",\"instructions_markdown\":\"Could not parse template code. Error: Template Syntax broken\","
         + "\"time\":0,\"ingredients\":[],\"step_recipe_data\":{\"id\":9,\"name\":\"Roux\",\"steps\":[{\"id\":3,\"name\":\"\",\"instruction\":\"Melt\","
         + "\"instructions_markdown\":\"<p>Melt <scalable-number v-bind:number='50.0000000000000000' v-bind:factor='ingredient_factor'></scalable-number> g butter</p>\",\"time\":5,\"ingredients\":[]}]}}]}";
@@ -115,6 +115,8 @@ public final class TandoorTest {
         assert "Spices".equals(ingredients.get(2).line(1, Language.GERMAN));
         assert !ingredients.get(3).hasAmount() && "salt, to taste".equals(ingredients.get(3).line(2, Language.ENGLISH));
         assert "salt, to taste".equals(ingredients.get(3).line(2, Language.GERMAN));
+        // The household has the beef and never shops for salt.
+        assert !ingredients.get(0).onHand && ingredients.get(1).onHand && !ingredients.get(2).onHand && ingredients.get(3).onHand;
 
         // Telling Tandoor: a view log, then a cook log with the servings as they were cooked.
         tandoor.viewed("7");

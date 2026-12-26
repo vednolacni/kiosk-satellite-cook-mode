@@ -5,12 +5,14 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.Collections;
 import java.util.List;
@@ -45,6 +47,10 @@ final class CookView extends FrameLayout {
     private View question;
     private TextView questionText;
     private TextView questionYes;
+    /** The lists to choose from, for a question that no yes can answer, and what it shows now. */
+    private LinearLayout questionLists;
+    private ScrollView questionScroll;
+    private List<RecipeSource.ShoppingList> shownLists = Collections.emptyList();
     private TimerViews timerViews;
     private Screen screen;
     /** Kept between visits, so coming back is instant and finds the lists where they were. */
@@ -216,6 +222,15 @@ final class CookView extends FrameLayout {
         card.setClickable(true);
         questionText = parts.text("", 20, 500, "onSurface", 0);
         card.addView(questionText, parts.wide());
+        questionLists = parts.column();
+        questionScroll = new ScrollView(getContext());
+        questionScroll.addView(questionLists, new ScrollView.LayoutParams(Parts.MATCH, Parts.WRAP));
+        questionScroll.setVisibility(GONE);
+        // As high as the lists are, and less only where the card would not fit on the screen.
+        LinearLayout.LayoutParams listsAt = new LinearLayout.LayoutParams(Parts.MATCH, Parts.WRAP, 1);
+        listsAt.topMargin = parts.px(12);
+        card.addView(questionScroll, listsAt);
+        shownLists = Collections.emptyList();
         LinearLayout buttons = parts.row();
         buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         buttons.addView(parts.pill(strings.cancel, false, () -> actions.confirm(false)), parts.wrap());
@@ -224,6 +239,9 @@ final class CookView extends FrameLayout {
         buttons.addView(questionYes, parts.after(8));
         card.addView(buttons, parts.wide(20));
         FrameLayout.LayoutParams cardAt = new FrameLayout.LayoutParams(Math.min(parts.px(480), width - parts.px(32)), Parts.WRAP, Gravity.CENTER);
+        // With many lists the card is as high as the screen lets it, and a touch beside it is still beside it.
+        cardAt.topMargin = parts.px(16);
+        cardAt.bottomMargin = parts.px(16);
         scrim.addView(card, cardAt);
         return scrim;
     }
@@ -252,11 +270,16 @@ final class CookView extends FrameLayout {
             bannerLook(!full);
         }
         boolean asks = current.confirm != null;
-        if (asks != (question.getVisibility() == View.VISIBLE)) underFingerChanged();
+        if (asks != (question.getVisibility() == View.VISIBLE)) {
+            underFingerChanged();
+            questionScroll.scrollTo(0, 0);
+        }
         question.setVisibility(asks ? View.VISIBLE : View.GONE);
         if (asks) {
             questionText.setText(current.confirm);
             questionYes.setText(current.confirmLabel);
+            questionYes.setVisibility(current.confirmLabel == null ? View.GONE : View.VISIBLE);
+            showLists(current.choices, current.strings);
         }
         boolean all = current.steps != null;
         if (screen == null || current.page != shownPage || all != shownAll) {
@@ -272,6 +295,21 @@ final class CookView extends FrameLayout {
         if (current.pageVersion != shownVersion) {
             shownVersion = current.pageVersion;
             screen.show(current);
+        }
+    }
+
+    /** A button for each list to choose from, made again only when the lists are others. */
+    private void showLists(List<RecipeSource.ShoppingList> lists, Strings strings) {
+        questionScroll.setVisibility(lists.isEmpty() ? View.GONE : View.VISIBLE);
+        if (lists.equals(shownLists)) return;
+        shownLists = lists;
+        questionLists.removeAllViews();
+        for (RecipeSource.ShoppingList list : lists) {
+            TextView button = parts.pill(list.name.isEmpty() ? strings.shoppingList : list.name, false, () -> actions.choose(list));
+            button.setMinHeight(parts.px(52));
+            button.setMaxLines(2);
+            button.setEllipsize(TextUtils.TruncateAt.END);
+            questionLists.addView(button, parts.wide(questionLists.getChildCount() == 0 ? 4 : 8));
         }
     }
 

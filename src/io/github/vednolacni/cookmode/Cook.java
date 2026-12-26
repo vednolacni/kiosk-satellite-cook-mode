@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 import me.jxl.kiosk.plugins.KsViewHeader;
 import me.jxl.kiosk.plugins.OverlaySpec;
 import me.jxl.kiosk.plugins.PluginHost;
@@ -100,7 +101,7 @@ final class Cook implements Ui.Actions {
     private enum Opening { NONE, ASKING, COMING, UNWANTED }
 
     /** What raised the banner, which is what may clear it. */
-    private enum Trouble { PLAN, LIST, RECIPE, LOG, TIMERS }
+    private enum Trouble { PLAN, LIST, RECIPE, LOG, TIMERS, SHOP }
 
     /** A session set aside while the recipe replacing it loads. If that recipe does not come, this one comes back. */
     private static final class Stash {
@@ -140,6 +141,7 @@ final class Cook implements Ui.Actions {
     private final Awake awake;
     private final Timers timers = new Timers();
     private final KioskTimers kiosk;
+    private final Shopping shopping;
     private final Runnable dueTask = this::due;
     private final Runnable planTask = this::planTick;
     private final Runnable midnightTask = this::midnight;
@@ -254,6 +256,9 @@ final class Cook implements Ui.Actions {
     private Runnable confirmed;
     private String confirmText;
     private String confirmLabel;
+    /** The shopping lists the question on show is about, and what the choice of one does. */
+    private List<RecipeSource.ShoppingList> choices = Collections.emptyList();
+    private Consumer<RecipeSource.ShoppingList> chosen;
     /** The kiosk's configured name, from KS. */
     private String deviceName = "";
     /** The ESPHome node that took an announcement, and whether something may still be being read through it. */
@@ -305,6 +310,7 @@ final class Cook implements Ui.Actions {
         this.sources = sources;
         awake = new Awake(this, clock, ui);
         kiosk = new KioskTimers(this, clock, ui, timers, this::followClock, this::timersChanged, this::rang);
+        shopping = new Shopping(this, clock, ui, new Shopper());
     }
 
     // Lifecycle.
@@ -313,6 +319,7 @@ final class Cook implements Ui.Actions {
         this.host = host;
         awake.start(host);
         kiosk.start(host);
+        shopping.start(host);
         lastTouch = clock.millis();
         publishCatalog();
         configure(values);
@@ -534,6 +541,11 @@ final class Cook implements Ui.Actions {
         } else {
             kiosk.use(settings.kioskTimers, strings);
         }
+        if (shopping.use(source, settings, strings)) {
+            // It was about a list that is not the one set now.
+            if (!choices.isEmpty()) answered();
+            if (bannerOwner == Trouble.SHOP) clearBanner();
+        }
         report();
         updateAwake();
         updateDock();
@@ -554,6 +566,7 @@ final class Cook implements Ui.Actions {
         ui.cancel(openTask);
         awake.stop();
         kiosk.stop();
+        shopping.stop();
         if (source != null) source.cancel();
         if (probe != null) probe.cancel();
         ui.shutdown();
@@ -1107,7 +1120,7 @@ final class Cook implements Ui.Actions {
         bannerOwner = null;
     }
 
-    private static RecipeSource.SourceException unexpected(Throwable bug) {
+    static RecipeSource.SourceException unexpected(Throwable bug) {
         return new RecipeSource.SourceException(RecipeSource.SourceException.Kind.PARSE, "Cook Mode could not read the answer: " + bug, bug);
     }
 
@@ -1303,6 +1316,13 @@ final class Cook implements Ui.Actions {
 
     @Override public synchronized void refresh() {
         if (host == null) return;
+        if (bannerOwner == Trouble.SHOP) {
+            // Whatever page it is said on, the shopping is what did not work.
+            clearBanner();
+            shopping.retry();
+            changed();
+            return;
+        }
         clearBanner();
         if (page == Model.Page.RECIPE && recipe == null && !recipeId.isEmpty()) loadRecipe();
         else {
@@ -1581,9 +1601,7 @@ final class Cook implements Ui.Actions {
         linkOpen = false;
         resume = null;
         ui.cancel(resumeTask);
-        confirmed = null;
-        confirmText = null;
-        confirmLabel = null;
+        answered();
     }
 
     @Override public synchronized void changeServings(int direction) {
@@ -1599,6 +1617,46 @@ final class Cook implements Ui.Actions {
         if (host == null) return;
         if (!checked.remove(ingredient)) checked.add(ingredient);
         changed();
+    }
+
+    @Override public synchronized void shop() {
+        if (host == null || recipe == null) return;
+        final Recipe meal = recipe;
+        if (shopping.state(meal, checked) == Shopping.State.DONE) {
+            ask(strings.shopAgainAsk, strings.shopAgain, () -> shopping.addAgain(meal, servings, checked));
+            return;
+        }
+        shopping.add(meal, servings, checked);
+        changed();
+    }
+
+    /** What the shopping needs of the panel. Called under its lock, except from the network thread's own work. */
+    private final class Shopper implements Shopping.Owner {
+        @Override public void background(Runnable task) {
+            Cook.this.background(task);
+        }
+
+        @Override public void changed() {
+            Cook.this.changed();
+        }
+
+        /** On another page or with another recipe in hand, nobody is asked any more, and the button there does it all again. */
+        @Override public void choose(Recipe of, List<RecipeSource.ShoppingList> lists, Consumer<RecipeSource.ShoppingList> chosen) {
+            if (of != recipe || page != Model.Page.RECIPE || !onScreen() || confirmText != null) return;
+            // All at once, since the view may draw at any moment.
+            choices = Collections.unmodifiableList(new ArrayList<>(lists));
+            Cook.this.chosen = chosen;
+            confirmText = strings.shopWhich;
+        }
+
+        @Override public void failed(Recipe of, RecipeSource.SourceException problem) {
+            Cook.this.failed(problem, Trouble.SHOP);
+            banner = String.format(strings.shopFailed, CardData.clip(of.name, TRAIL_MOST));
+        }
+
+        @Override public void done() {
+            cleared(Trouble.SHOP);
+        }
     }
 
     @Override public synchronized void startCooking() {
@@ -2397,19 +2455,35 @@ final class Cook implements Ui.Actions {
 
     /** Put a question in the view. A yes runs the action. */
     private void ask(String question, String yes, Runnable action) {
+        answered();
         confirmText = question;
         confirmLabel = yes;
         confirmed = action;
         changed();
     }
 
-    @Override public synchronized void confirm(boolean yes) {
-        if (host == null) return;
-        Runnable action = confirmed;
+    /** No question is up any more. */
+    private void answered() {
         confirmed = null;
         confirmText = null;
         confirmLabel = null;
+        choices = Collections.emptyList();
+        chosen = null;
+    }
+
+    @Override public synchronized void confirm(boolean yes) {
+        if (host == null) return;
+        Runnable action = confirmed;
+        answered();
         if (yes && action != null) action.run();
+        changed();
+    }
+
+    @Override public synchronized void choose(RecipeSource.ShoppingList list) {
+        if (host == null || !choices.contains(list)) return;
+        Consumer<RecipeSource.ShoppingList> action = chosen;
+        answered();
+        action.accept(list);
         changed();
     }
 
@@ -2573,7 +2647,8 @@ final class Cook implements Ui.Actions {
             recipe, recipeName, recipeImage, recipeLoading, servings, factor, copyChecked(),
             recipe == null ? Collections.<Recipe.Ingredient>emptyList() : recipe.ingredients(), resumeAt, atHand.number, pages.size(), atHand.title, atHand.runs, atHand.ownTimer,
             atHand.ingredients, all != null ? "" : peek(pageIndex - 1), all != null ? "" : peek(pageIndex + 1), readyAround, settings.voice != Settings.Voice.OFF, settings.swipeSteps, all != null ? stepsNote : atHand.fixedNote, canLog, logged,
-            cut ? strings.planCut : "", atHand.pictures, settings.showPlan, onward() < 0, all, all == null ? Collections.<Integer>emptySet() : new HashSet<>(folded));
+            cut ? strings.planCut : "", atHand.pictures, settings.showPlan, onward() < 0, all, all == null ? Collections.<Integer>emptySet() : new HashSet<>(folded),
+            shopping.state(recipe, checked), choices);
     }
 
     private Set<Recipe.Ingredient> copyChecked() {

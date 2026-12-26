@@ -25,6 +25,9 @@ final class Kitchen implements RecipeSource {
     boolean nothingToday;
     /** The app's cookbooks and the ids of the recipes in each. None until a test shelves them, as with most apps. */
     final Map<Cookbook, List<String>> books = new LinkedHashMap<>();
+    /** The app's shopping lists, and what went on them. */
+    final List<ShoppingList> lists = new ArrayList<>();
+    final List<String> shopped = new ArrayList<>();
     /** The same kitchen in English, whose soup has a picture too, for the README's screenshots. */
     private final boolean english;
     private final Map<String, Recipe> recipes = new LinkedHashMap<>();
@@ -199,6 +202,17 @@ final class Kitchen implements RecipeSource {
 
     @Override public void cooked(String recipeId, double servings) {
         cooked.add(recipeId + " " + servings);
+    }
+
+    @Override public List<ShoppingList> shoppingLists() throws SourceException {
+        maybeFail();
+        return new ArrayList<>(lists);
+    }
+
+    @Override public boolean shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+        maybeFail();
+        shopped.add(recipeId + " for " + servings + " on " + list + " without " + without.size());
+        return true;
     }
 
     @Override public Map<String, String> imageHeaders(String url) {

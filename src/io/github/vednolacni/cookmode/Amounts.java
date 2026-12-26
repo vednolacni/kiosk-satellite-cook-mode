@@ -48,6 +48,16 @@ final class Amounts {
         return trimmed(amount, 2);
     }
 
+    /** The same in digits alone, such as 1.5 or 0.33, for a list that other programs read too. */
+    static String digits(double amount, boolean decimalComma) {
+        if (Double.isNaN(amount) || Double.isInfinite(amount) || amount <= 0) return "";
+        String text;
+        if (amount >= 100) text = Long.toString(Math.round(amount));
+        else if (amount >= 0.1) text = trimmed(amount, amount >= 10 ? 1 : 2);
+        else text = new BigDecimal(amount).round(new MathContext(2)).stripTrailingZeros().toPlainString();
+        return decimalComma ? text.replace('.', ',') : text;
+    }
+
     /** Servings as text: 4, 2.5 or 1½. */
     static String servings(double servings) {
         String text = format(servings);

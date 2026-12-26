@@ -27,6 +27,8 @@ interface Ui extends Awake.Scheduler {
         void resumeCooking();
         void changeServings(int direction);
         void toggle(Recipe.Ingredient ingredient);
+        /** The ingredients that are not ticked go on the shopping list, or once more after asking when they are there. */
+        void shop();
         void startCooking();
         void openInApp();
         void next();
@@ -55,6 +57,8 @@ interface Ui extends Awake.Scheduler {
         void askEnd();
         /** The answer to the question the view shows. */
         void confirm(boolean yes);
+        /** The answer when it asks which shopping list. */
+        void choose(RecipeSource.ShoppingList list);
         /** Someone touched a view, which restarts the wait before the screen may sleep. */
         void touched();
         /** The dock was tapped: back to the main view. */

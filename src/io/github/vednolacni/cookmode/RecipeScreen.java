@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.vednolacni.cookmode;
 
+import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -37,13 +39,15 @@ final class RecipeScreen implements Screen {
     private final LinearLayout servings;
     private final TextView servingsText;
     private final TextView status;
-    private final TextView ingredientsTitle;
+    private final View ingredientsTitle;
+    private final TextView shop;
     private final IngredientList ingredients;
     private final TextView start;
     private final View read;
     private final TextView openInApp;
     private String shownImage;
     private Recipe shownRecipe;
+    private Shopping.State shownShopping;
 
     RecipeScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean wide, int heightPx) {
         this.parts = parts;
@@ -85,7 +89,16 @@ final class RecipeScreen implements Screen {
         servings.addView(plus);
 
         status = parts.text("", 16, 400, "onSurfaceVariant", 0);
-        ingredientsTitle = parts.text(strings.ingredients, 18, 700, "onSurface", 1);
+        shop = parts.pill(strings.shop, "mdi:cart-plus", false, actions::shop);
+        shop.setMinHeight(parts.px(48));
+        // A long language takes a second line on a narrow screen rather than losing its end.
+        shop.setMaxLines(2);
+        // What a tap has led to is said aloud where a screen reader is on.
+        shop.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        float longest = 0;
+        for (String label : new String[] {strings.shop, strings.shopRest, strings.shopping, strings.shopped, strings.shopOnHand}) longest = Math.max(longest, shop.getPaint().measureText(label));
+        int widest = (int) Math.ceil(longest) + shop.getCompoundPaddingStart() + shop.getCompoundPaddingEnd();
+        ingredientsTitle = new Heading(parts.context(), parts.px(12), parts.px(8), parts.text(strings.ingredients, 18, 700, "onSurface", 1), shop, widest);
         ingredients = new IngredientList(parts, actions, "surface");
         start = parts.pill(strings.startCooking, true, actions::startCooking);
         start.setMinHeight(parts.px(64));
@@ -151,6 +164,7 @@ final class RecipeScreen implements Screen {
         start.setVisibility(steps ? View.VISIBLE : View.GONE);
         start.setText(model.resumeAt > 0 ? String.format(strings.continueAt, model.resumeAt) : strings.startCooking);
         ingredientsTitle.setVisibility(ready && !model.ingredients.isEmpty() ? View.VISIBLE : View.GONE);
+        showShopping(model.shopping, strings);
         if (!ready) {
             status.setText(model.recipeLoading ? strings.loading : "");
             status.setVisibility(model.recipeLoading ? View.VISIBLE : View.GONE);
@@ -176,6 +190,79 @@ final class RecipeScreen implements Screen {
         servingsText.setText(strings.servings(model.servings, recipe.servingsText));
         ingredients.view().setVisibility(View.VISIBLE);
         ingredients.show(model);
+    }
+
+    /** The button that puts the ingredients on a shopping list says what became of that too, and is no button while there is nothing to do. */
+    private void showShopping(Shopping.State state, Strings strings) {
+        if (state == shownShopping) return;
+        shownShopping = state;
+        shop.setVisibility(state == Shopping.State.NONE ? View.GONE : View.VISIBLE);
+        shop.setEnabled(state != Shopping.State.BUSY && state != Shopping.State.ON_HAND);
+        String icon = "mdi:cart-plus";
+        switch (state) {
+            case NONE: return;
+            case REST: shop.setText(strings.shopRest); break;
+            case BUSY: shop.setText(strings.shopping); icon = "mdi:cart-arrow-down"; break;
+            case DONE: shop.setText(strings.shopped); icon = "mdi:check"; break;
+            case ON_HAND: shop.setText(strings.shopOnHand); icon = "mdi:check"; break;
+            default: shop.setText(strings.shop);
+        }
+        parts.iconBefore(shop, icon, "onPrimaryContainer");
+    }
+
+    /**
+     * The ingredients' title with a button at the other end of its row, or under it where a narrow screen or a long
+     * language leaves too little room for both. The button's longest label decides, not the one it has now: ticking off
+     * the first ingredient changes the label, and the lines under it must stay under the finger that goes on to the next.
+     */
+    private static final class Heading extends ViewGroup {
+        private final View title;
+        private final View button;
+        private final int widest;
+        private final int beside;
+        private final int below;
+
+        Heading(Context context, int beside, int below, View title, View button, int widest) {
+            super(context);
+            this.beside = beside;
+            this.below = below;
+            this.title = title;
+            this.button = button;
+            this.widest = widest;
+            addView(title);
+            addView(button);
+        }
+
+        /** Whether both are in one row at this width. */
+        private boolean oneRow(int width) {
+            return title.getMeasuredWidth() + beside + widest <= width;
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec);
+            int most = MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST);
+            int any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            title.measure(most, any);
+            int height = title.getMeasuredHeight();
+            if (button.getVisibility() != GONE) {
+                button.measure(most, any);
+                height = oneRow(width) ? Math.max(height, button.getMeasuredHeight()) : height + below + button.getMeasuredHeight();
+            }
+            setMeasuredDimension(width, resolveSize(height, heightSpec));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int width = right - left;
+            boolean row = button.getVisibility() != GONE && oneRow(width);
+            int titleTop = row ? (bottom - top - title.getMeasuredHeight()) / 2 : 0;
+            title.layout(0, titleTop, title.getMeasuredWidth(), titleTop + title.getMeasuredHeight());
+            if (button.getVisibility() == GONE) return;
+            int buttonLeft = row ? width - button.getMeasuredWidth() : 0;
+            int buttonTop = row ? (bottom - top - button.getMeasuredHeight()) / 2 : title.getMeasuredHeight() + below;
+            button.layout(buttonLeft, buttonTop, buttonLeft + button.getMeasuredWidth(), buttonTop + button.getMeasuredHeight());
+        }
     }
 
     /**

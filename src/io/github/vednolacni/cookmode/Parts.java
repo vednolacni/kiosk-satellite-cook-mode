@@ -141,11 +141,16 @@ final class Parts {
     /** The same with an icon before the label. */
     TextView pill(String label, String icon, boolean filled, Runnable action) {
         TextView pill = pill(label, filled, action);
-        Drawable glyph = icon(icon, filled ? "onPrimary" : "onPrimaryContainer");
+        iconBefore(pill, icon, filled ? "onPrimary" : "onPrimaryContainer");
+        return pill;
+    }
+
+    /** The icon before a pill's label, for one whose label changes. */
+    void iconBefore(TextView pill, String icon, String role) {
+        Drawable glyph = icon(icon, role);
         if (glyph != null) glyph.setBounds(0, 0, px(20), px(20));
         pill.setCompoundDrawablesRelative(glyph, null, null, null);
         pill.setCompoundDrawablePadding(px(8));
-        return pill;
     }
 
     /** Moves a pill's icon after its label, for a button that leads onward. */

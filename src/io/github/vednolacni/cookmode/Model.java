@@ -57,9 +57,11 @@ final class Model {
     final int textMost;
     /** A problem to show above the page, in the panel's language, or null. */
     final String banner;
-    /** A question that needs an answer before anything else, or null, and the word for yes. */
+    /** A question that needs an answer before anything else, or null, and the word for yes, or null where the answer is one of the lists. */
     final String confirm;
     final String confirmLabel;
+    /** The shopping lists to choose from, or none for a question that takes a yes. */
+    final List<RecipeSource.ShoppingList> choices;
 
     // Home.
     final String date;
@@ -87,6 +89,8 @@ final class Model {
     final double factor;
     final Set<Recipe.Ingredient> checked;
     final List<Recipe.Ingredient> ingredients;
+    /** What there is to do about putting them on a shopping list. */
+    final Shopping.State shopping;
     /** The step to continue at, counted from 1, or 0 when cooking has not started. */
     final int resumeAt;
 
@@ -130,7 +134,7 @@ final class Model {
           Recipe recipe, String recipeName, String recipeImage, boolean recipeLoading, double servings, double factor, Set<Recipe.Ingredient> checked,
           List<Recipe.Ingredient> ingredients, int resumeAt, int pageNumber, int pageCount, String stepTitle, List<StepText.Run> runs, StepText.Run ownTimer,
           List<Recipe.Ingredient> stepIngredients, String previousPeek, String nextPeek, String readyAround, boolean canRead, boolean swipes, String fixedNote, boolean canLogCooked, boolean logged,
-          String planNote, List<String> stepPictures, boolean showsPlan, boolean lastStep, List<Step> steps, Set<Integer> folded) {
+          String planNote, List<String> stepPictures, boolean showsPlan, boolean lastStep, List<Step> steps, Set<Integer> folded, Shopping.State shopping, List<RecipeSource.ShoppingList> choices) {
         this.page = page;
         this.pageVersion = pageVersion;
         this.strings = strings;
@@ -139,6 +143,7 @@ final class Model {
         this.banner = banner;
         this.confirm = confirm;
         this.confirmLabel = confirmLabel;
+        this.choices = choices;
         this.date = date;
         this.configured = configured;
         this.showsPlan = showsPlan;
@@ -159,6 +164,7 @@ final class Model {
         this.factor = factor;
         this.checked = checked;
         this.ingredients = ingredients;
+        this.shopping = shopping;
         this.resumeAt = resumeAt;
         this.pageNumber = pageNumber;
         this.pageCount = pageCount;

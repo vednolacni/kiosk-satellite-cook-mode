@@ -40,7 +40,8 @@ import javax.net.ssl.SSLException;
  * ingredient list, and its steps refer to the lines by id; its times are seconds from 3.29 and free text before; and a
  * picture's address stays the same when the picture changes, so the key Mealie gives each picture rides along after a
  * #, which names it apart in the tablet's cache and never reaches the server. Mealie keeps no list of what was viewed,
- * and records a meal as the day its recipe was last made. No message carries the token, whatever a server sends back.
+ * and records a meal as the day its recipe was last made. A shopping list takes a recipe as a whole, whose amounts Mealie
+ * multiplies and adds up itself. No message carries the token, whatever a server sends back.
  */
 final class MealieSource implements RecipeSource {
     /** Recipes with nutrition data are large. Nothing in this API should come near it. */
@@ -105,10 +106,14 @@ final class MealieSource implements RecipeSource {
     private volatile String groupSlug;
     /** The token's household, or null until a call tells. */
     private volatile String householdId;
+    /** The same as Mealie's foods name it, or null until a call tells. */
+    private volatile String householdSlug;
     /** Which of RECENT this server takes, as far as the source has learned. */
     private volatile int recent;
     /** This server refused to look for words in the names alone, so a search goes to it as it is. */
     private volatile boolean plainSearch;
+    /** This server takes a recipe for a shopping list only at the older of the two places, one recipe at a time. */
+    private volatile boolean olderShopping;
     /** The cookbooks with no filter of their own, which hold every recipe. */
     private volatile Set<String> unfiltered = Collections.emptySet();
 
@@ -191,6 +196,8 @@ final class MealieSource implements RecipeSource {
         if (!group.isEmpty()) groupSlug = group;
         String household = Json.text(user.get("householdId")).trim();
         if (!household.isEmpty()) householdId = household;
+        String named = Json.text(user.get("householdSlug")).trim();
+        if (!named.isEmpty()) householdSlug = named;
     }
 
     @Override
@@ -471,6 +478,7 @@ final class MealieSource implements RecipeSource {
             if (!title.isEmpty()) list.add(Recipe.Ingredient.header(title));
             Recipe.Ingredient ingredient = ingredient(line, unparsed);
             if (ingredient == null) continue;
+            if (bought(line) == null) ingredient = ingredient.kept();
             list.add(ingredient);
             String reference = Json.text(line.get("referenceId")).trim();
             if (!reference.isEmpty() && !byReference.containsKey(reference)) byReference.put(reference, ingredient);
@@ -777,6 +785,150 @@ final class MealieSource implements RecipeSource {
         return group == null ? "" : group;
     }
 
+    // Shopping lists.
+
+    private static final String LISTS = "/api/households/shopping/lists";
+
+    /** The household's shopping lists, the newest first, as Mealie lists them. */
+    @Override
+    public List<ShoppingList> shoppingLists() throws SourceException {
+        Map<String, Object> answer = Json.object(call("GET", LISTS + "?page=1&perPage=-1", null, true, false));
+        List<ShoppingList> lists = new ArrayList<>();
+        for (Object item : Json.list(answer.get("items"))) {
+            String id = Json.text(Json.path(item, "id")).trim();
+            if (ID.matcher(id).matches()) lists.add(new ShoppingList(id, Json.text(Json.path(item, "name")).trim()));
+        }
+        return lists;
+    }
+
+    @Override
+    public ShoppingList newShoppingList(String name) throws SourceException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", name);
+        Http.Response response = send("POST", LISTS, body, true);
+        listsRefused(response);
+        String id = Json.text(Json.object(answer(response, "POST", LISTS, false)).get("id")).trim();
+        if (!ID.matcher(id).matches()) throw new SourceException(SourceException.Kind.PARSE, "Mealie did not say which shopping list it made. Look for it in Mealie, and try again.");
+        return new ShoppingList(id, name);
+    }
+
+    /**
+     * Mealie multiplies the amounts itself and adds a food to the same one that waits on the list, as its own page has it
+     * do, so all it needs is the recipe and how many times it is wanted. Lines to leave out are another matter: then it
+     * takes the lines that are wanted, each as it sent it. So the recipe is read first, and its lines as they are now
+     * count. What the household has on hand stays off the list, as in Mealie's own dialog, which not every version of
+     * its server sees to.
+     */
+    @Override
+    public boolean shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+        String uuid = id(recipeId);
+        if (list == null || !ID.matcher(list).matches()) throw noList();
+        Map<String, Object> recipe = Json.object(call("GET", "/api/recipes/" + uuid, null, true, true));
+        boolean unparsed = Json.bool(Json.path(recipe, "settings", "disableAmount"), false);
+        List<Recipe.Ingredient> left = new ArrayList<>(without);
+        List<Object> lines = Json.list(recipe.get("recipeIngredient"));
+        List<Object> wanted = new ArrayList<>();
+        boolean whole = true;
+        for (Object item : lines) {
+            Map<String, Object> line = Json.object(item);
+            Recipe.Ingredient ingredient = ingredient(line, unparsed);
+            Map<String, Object> bought = ingredient == null || takeOut(ingredient, left) ? null : bought(line);
+            if (bought != line) whole = false;
+            if (bought != null) wanted.add(bought);
+        }
+        if (wanted.isEmpty()) return false;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("recipeId", uuid);
+        double times = servings > 0 ? servings / servings(recipe) : 1;
+        body.put("recipeIncrementQuantity", times);
+        if (!whole) body.put("recipeIngredients", wanted);
+        String place = LISTS + "/" + list.toLowerCase(Locale.ROOT) + "/recipe";
+        Http.Response response = olderShopping ? null : send("POST", place, Collections.singletonList(body), true);
+        // An older Mealie has no such place, and a list that is gone sounds the same. So the older place is tried, which
+        // newer versions still have and mean to drop, and remembered only when it took the recipe.
+        if (response == null || response.status == 405 || noSuchPlace(response)) {
+            body.remove("recipeId");
+            response = send("POST", place + "/" + uuid, body, true);
+            if (response.ok()) olderShopping = true;
+        }
+        listsRefused(response);
+        // Mealie answers with the whole list, which nobody needs here and which can be long.
+        String text = response.text().trim();
+        if (!response.ok() || !(text.isEmpty() || text.startsWith("{") || text.startsWith("["))) answer(response, "POST", place, false);
+        return true;
+    }
+
+    /** Takes one line that says the same as this one from those left out, so of two that say the same each counts for one. */
+    private static boolean takeOut(Recipe.Ingredient ingredient, List<Recipe.Ingredient> left) {
+        for (int i = 0; i < left.size(); i++) {
+            if (!left.get(i).same(ingredient)) continue;
+            left.remove(i);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * A line without what the household has on hand: the line itself when that is nothing, and null when it is all of it.
+     * One that stands for another recipe brings that recipe's own lines, each of which counts for itself.
+     */
+    private Map<String, Object> bought(Map<String, Object> line) {
+        if (onHand(Json.object(line.get("food")))) return null;
+        List<Object> own = Json.list(Json.path(line, "referencedRecipe", "recipeIngredient"));
+        List<Object> wanted = new ArrayList<>();
+        boolean whole = true;
+        for (Object item : own) {
+            Map<String, Object> each = bought(Json.object(item));
+            if (each != item) whole = false;
+            if (each != null) wanted.add(each);
+        }
+        if (whole) return line;
+        if (wanted.isEmpty()) return null;
+        Map<String, Object> recipe = new LinkedHashMap<>(Json.object(line.get("referencedRecipe")));
+        recipe.put("recipeIngredient", wanted);
+        Map<String, Object> rest = new LinkedHashMap<>(line);
+        rest.put("referencedRecipe", recipe);
+        return rest;
+    }
+
+    /** Whether the household has a food on hand. A food names the households that do, and in older versions only says so. */
+    private boolean onHand(Map<String, Object> food) {
+        if (Json.bool(food.get("onHand"), false)) return true;
+        List<Object> households = Json.list(food.get("householdsWithIngredientFood"));
+        return !households.isEmpty() && households.contains(householdSlug());
+    }
+
+    /** The token's household as Mealie's foods name it, or an empty string when the server does not say. */
+    private String householdSlug() {
+        if (householdSlug == null) {
+            try {
+                user();
+            } catch (SourceException unsaid) {
+                return "";
+            }
+        }
+        String household = householdSlug;
+        return household == null ? "" : household;
+    }
+
+    /** Mealie's refusals of a change to its shopping lists, in words that say so. Its others are the same as anywhere. */
+    private void listsRefused(Http.Response response) throws SourceException {
+        String text = response.text().trim();
+        if (!text.startsWith("{")) return;
+        if (response.status == 403) throw new SourceException(SourceException.Kind.READ_ONLY, "Mealie refused to change the shopping list" + said(text) + ". The token's user may not.");
+        if (response.status == 404) throw noList();
+    }
+
+    private static SourceException noList() {
+        return new SourceException(SourceException.Kind.NOT_FOUND, "Mealie no longer has this shopping list.");
+    }
+
+    /** FastAPI's own words for an address it does not have, unlike most of Mealie's for something it did not find. */
+    private static boolean noSuchPlace(Http.Response response) {
+        String text = response.text().trim();
+        return response.status == 404 && text.startsWith("{") && "Not Found".equals(detail(text));
+    }
+
     @Override
     public void viewed(String recipeId) {
         // Mealie keeps no list of what was viewed.
@@ -799,9 +951,9 @@ final class MealieSource implements RecipeSource {
         String household = "/api/households/self/recipes/" + segment(slug);
         Http.Response ours = send("GET", household, null, true);
         Instant made;
-        // Before 2.5 the route is not there, which FastAPI says in its own words, and the day is the recipe's own.
-        // Mealie's own 404 for a recipe it does not find says that instead.
-        if (ours.status == 404 && ours.text().trim().startsWith("{") && "Not Found".equals(detail(ours.text().trim()))) {
+        // Before 2.5 the route is not there, and the day is the recipe's own. Mealie's own 404 for a recipe it does not
+        // find says that instead.
+        if (noSuchPlace(ours)) {
             made = instant(recipe.get("lastMade"));
         } else {
             Map<String, Object> own = Json.object(answer(ours, "GET", household, true));
@@ -857,8 +1009,14 @@ final class MealieSource implements RecipeSource {
             throw new SourceException(SourceException.Kind.TLS, "The secure connection to " + host() + " failed: " + reason(secure)
                 + ". A private certificate must be installed in Android, and Android 8.1 cannot use a server that only offers TLS 1.3. Plain http on the home network also works.", secure);
         } catch (IOException failed) {
+            // What was written is written, however long the answer is, as the one with a whole shopping list in it can be.
+            if (bytes != null && failed instanceof Http.TooLarge && written((Http.TooLarge) failed)) return new Http.Response(((Http.TooLarge) failed).status, new byte[0]);
             throw new SourceException(SourceException.Kind.NETWORK, "Could not reach Mealie at " + host() + ": " + reason(failed), failed);
         }
+    }
+
+    private static boolean written(Http.TooLarge answer) {
+        return answer.status >= 200 && answer.status < 300 && answer.type.toLowerCase(Locale.ROOT).contains("json");
     }
 
     /**

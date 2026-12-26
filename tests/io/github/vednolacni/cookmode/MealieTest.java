@@ -33,8 +33,9 @@ import java.util.*;
  * order by from 2.5, lines kept as text only (settings.disableAmount) until 3.1, and a filter that a cookbook with none
  * of its own makes Mealie drop, at least until 3.0. The v2.2 server also knows no last made to order by, so every
  * fallback is tried. The names server has recipes enough to look through by name, and the plain one takes no filter on
- * the names. The answers follow Mealie's OpenAPI description, documentation and release notes, and how it was seen to
- * answer; nothing of Mealie's own code is in here.
+ * the names. A recipe goes on a shopping list at a place of its own for several at once, which v2.3 does not have, and
+ * only v3.31 leaves out by itself what is on hand. The answers follow Mealie's OpenAPI description, documentation and
+ * release notes, and how it was seen to answer; nothing of Mealie's own code is in here.
  *
  * The JDK's HttpURLConnection refuses PATCH, which Android's sends, so http goes through Wire here, a plain HTTP/1.1
  * connection of the test's own that sends any method as it is. The servers see the method that went on the wire.
@@ -48,7 +49,12 @@ public final class MealieTest {
     static final String POTICA = "7a6b5c4d-3e2f-4a1b-9c8d-0e1f2a3b4c5d";
     static final String REZINE = "8b7c6d5e-4f3a-4b2c-8d1e-0f9a8b7c6d5e";
     static final String TEZKA = "9c8d7e6f-5a4b-4c3d-9e2f-1a0b9c8d7e6f";
+    static final String LAZANJA = "ad9e8f70-6b5c-4d4e-8f3a-2b1c0d9e8f70";
     static final String MISSING = "4c3d2e1f-0a9b-4c8d-9e7f-6a5b4c3d2e1f";
+    /** The household's two shopping lists, the newest first, and the one made while it is tested. The second has no name. */
+    static final String MARKET = "e1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8";
+    static final String SHOP = "e2b3c4d5-e6f7-4081-92a3-b4c5d6e7f809";
+    static final String MADE = "e3c4d5e6-f708-4192-a3b4-c5d6e7f8091a";
     /** A cookbook with Golaž and Ričet, one with a few quick recipes, and one with no filter, which holds every recipe. */
     static final String SUNDAY = "c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8";
     static final String QUICK = "c2b3c4d5-e6f7-4081-92a3-b4c5d6e7f809";
@@ -64,6 +70,8 @@ public final class MealieTest {
     static final Map<String, String> servers = new LinkedHashMap<>();
     /** When each recipe was last made, on each server, by flavor and slug. */
     static final Map<String, String> made = new HashMap<>();
+    /** What went on a shopping list, as the amount and the food or the words of each line. */
+    static final List<String> bought = Collections.synchronizedList(new ArrayList<String>());
     /** Golaž's picture key, which a new picture changes. */
     static volatile String golazPicture = "Xy12";
     static final List<HttpServer> running = new ArrayList<>();
@@ -77,7 +85,7 @@ public final class MealieTest {
             }
         } : null);
         for (String flavor : new String[] {"v3.31", "v3.0", "v2.3", "v2.2", "nightly", "proxy", "web", "gate", "broken", "failing", "strict", "refusing", "revoked", "echo",
-            "readonly", "noslug", "renamed", "vanishing", "names", "plain", "alone"}) {
+            "readonly", "noslug", "renamed", "vanishing", "names", "plain", "alone", "long", "lapsed"}) {
             start(flavor);
         }
         try {
@@ -93,6 +101,7 @@ public final class MealieTest {
             pictures();
             stepPictures();
             cooked();
+            shopping();
             failures();
         } finally {
             for (HttpServer server : running) server.stop(0);
@@ -656,6 +665,98 @@ public final class MealieTest {
         assert kind(() -> source("v3.31").cooked("../users/self", 4)) == RecipeSource.SourceException.Kind.NOT_FOUND && requests.size() == before;
     }
 
+    static void shopping() throws Exception {
+        final List<Recipe.Ingredient> none = Collections.emptyList();
+        MealieSource mealie = source("v3.31");
+        requests.clear();
+        assert mealie.shoppingLists().equals(Arrays.asList(new RecipeSource.ShoppingList(MARKET, "Tržnica"), new RecipeSource.ShoppingList(SHOP, "")));
+        assert requests.equals(Collections.singletonList("v3.31 GET /api/households/shopping/lists?page=1&perPage=-1 token ")) : requests;
+        requests.clear();
+        assert mealie.newShoppingList("Nakupovalni seznam").equals(new RecipeSource.ShoppingList(MADE, "Nakupovalni seznam"));
+        assert requests.equals(Collections.singletonList("v3.31 POST /api/households/shopping/lists token {\"name\":\"Nakupovalni seznam\"}")) : requests;
+
+        // A recipe with nothing to leave out goes as a whole, and Mealie multiplies its amounts. This one says no servings.
+        requests.clear();
+        assert mealie.shop(SHOP, PALACINKE, 2, none);
+        assert requests.equals(Arrays.asList("v3.31 GET /api/recipes/" + PALACINKE + " token ",
+            "v3.31 POST /api/households/shopping/lists/" + SHOP + "/recipe token [{\"recipeId\":\"" + PALACINKE + "\",\"recipeIncrementQuantity\":2}]")) : requests;
+        assert took("4 jajce") : bought;
+        assert mealie.shop(SHOP, PALACINKE, 0, none) && took("2 jajce") : bought;
+
+        // Lines that were ticked stay off the list, also when the recipe was read again since. So does a line with nothing in it.
+        List<Recipe.Ingredient> stew = source("v3.31").recipe(GOLAZ).ingredients();
+        List<Recipe.Ingredient> have = new ArrayList<>();
+        for (Recipe.Ingredient line : stew) if (Arrays.asList("paprika", "česen", "7-spice blend").contains(line.name(1)) || "sol in poper po okusu".equals(line.note)) have.add(line);
+        assert have.size() == 4 : have.size();
+        requests.clear();
+        assert mealie.shop(MARKET.toUpperCase(Locale.ROOT), GOLAZ, 6, have);
+        assert took("1200 goveje meso", "4.5 čebula", "0 kumina", "1.5 Polenta") : bought;
+        // A line and one that says the same are two, of which only as many stay off as were ticked.
+        assert mealie.shop(SHOP, LAZANJA, 4, mealie.recipe(LAZANJA).ingredients().subList(0, 1));
+        assert took("1 jajce", "500 paradižnik", "250 mleko", "2 žlica moke") : bought;
+
+        // What the household has on hand stays off too, in the recipe and in one inside it, though not another household's.
+        for (String flavor : new String[] {"v3.31", "v3.0", "v2.3"}) {
+            MealieSource each = source(flavor);
+            requests.clear();
+            assert each.shop(SHOP, LAZANJA, 2, none);
+            assert took("0.5 jajce", "0.5 jajce", "250 paradižnik", "125 mleko", "1 žlica moke") : flavor + " " + bought;
+            // The first time the household's name is asked for, or by v2.3, whose foods name none, the older place is found.
+            assert requests.size() == 3 : requests;
+            requests.clear();
+            assert each.shop(SHOP, LAZANJA, 4, none) && took("1 jajce", "1 jajce", "500 paradižnik", "250 mleko", "2 žlica moke") && requests.size() == 2 : requests;
+            // The recipe's own lines say so too: the butter, and a recipe inside it of which the household has everything.
+            StringBuilder here = new StringBuilder();
+            for (Recipe.Ingredient line : each.recipe(LAZANJA).ingredients()) here.append(line.header ? "" : line.onHand ? "+" : "-");
+            assert here.toString().equals("---+-+") : flavor + " " + here;
+        }
+        // All that was wanted is on hand, so nothing is sent.
+        List<Recipe.Ingredient> rest = new ArrayList<>();
+        for (Recipe.Ingredient line : mealie.recipe(LAZANJA).ingredients()) if (!"maslo".equals(line.food)) rest.add(line);
+        requests.clear();
+        assert !mealie.shop(SHOP, LAZANJA, 4, rest) && requests.size() == 1 && took() : requests;
+
+        // An older Mealie takes a recipe at the older place, which is remembered, as is not a list that is gone.
+        MealieSource older = source("v2.3");
+        requests.clear();
+        assert older.shop(SHOP, PALACINKE, 1, none) && took("2 jajce");
+        assert requests.size() == 3 && requests.get(1).startsWith("v2.3 POST /api/households/shopping/lists/" + SHOP + "/recipe token [") : requests;
+        assert last().equals("v2.3 POST /api/households/shopping/lists/" + SHOP + "/recipe/" + PALACINKE + " token {\"recipeIncrementQuantity\":1}") : last();
+        requests.clear();
+        assert older.shop(SHOP, PALACINKE, 1, none) && took("2 jajce") && requests.size() == 2 : requests;
+        requests.clear();
+        RecipeSource.SourceException gone = failure(() -> mealie.shop(MISSING, PALACINKE, 1, none));
+        assert gone.kind == RecipeSource.SourceException.Kind.NOT_FOUND && "Mealie no longer has this shopping list.".equals(gone.getMessage()) && requests.size() == 3 : gone.getMessage();
+        requests.clear();
+        assert mealie.shop(SHOP, PALACINKE, 1, none) && took("2 jajce") && last().contains("/recipe token [") && requests.size() == 2 : requests;
+        // A recipe that kept its lines as text goes as they are.
+        assert older.shop(SHOP, JUHA, 4, Collections.singletonList(older.recipe(JUHA).ingredients().get(1))) && took("1 1 l vode") : bought;
+
+        // A recipe that is gone, and ids that are none, which are not sent.
+        assert kind(() -> mealie.shop(SHOP, MISSING, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        requests.clear();
+        assert kind(() -> mealie.shop("../" + SHOP, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert kind(() -> mealie.shop(null, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert kind(() -> mealie.shop(SHOP, "palacinke", 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND && requests.isEmpty() : requests;
+        // A user who may not change the list, and a login page in front of a session that has ended.
+        RecipeSource.SourceException refused = failure(() -> source("readonly").shop(SHOP, PALACINKE, 1, none));
+        assert refused.kind == RecipeSource.SourceException.Kind.READ_ONLY && "Mealie refused to change the shopping list: Permission denied. The token's user may not.".equals(refused.getMessage()) : refused.getMessage();
+        assert kind(() -> source("readonly").newShoppingList("Seznam")) == RecipeSource.SourceException.Kind.READ_ONLY;
+        assert kind(() -> source("lapsed").shop(SHOP, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_API;
+        // The answer is the whole list, which can be more than the plugin reads. What it says is done all the same.
+        assert took();
+        assert source("long").shop(SHOP, PALACINKE, 1, none) && took("2 jajce");
+        assert kind(() -> source("v2.2").shoppingLists()) == RecipeSource.SourceException.Kind.NOT_API;
+    }
+
+    /** Whether exactly these lines went on a list since the last time this was asked. */
+    static boolean took(String... lines) {
+        List<String> went = new ArrayList<>(bought);
+        if (!went.equals(Arrays.asList(lines))) return false;
+        bought.clear();
+        return true;
+    }
+
     static void failures() throws Exception {
         MealieSource mealie = source("v3.31");
         int before = requests.size();
@@ -852,12 +953,95 @@ public final class MealieTest {
             send(exchange, 200, Json.write(recipe(flavor, slug, v331, v2)));
             return;
         }
+        if (path.startsWith("/api/households/shopping/lists")) {
+            shoppingLists(flavor, exchange, method, path.substring("/api/households/shopping/lists".length()), params, body, v331, v2);
+            return;
+        }
         if ("GET".equals(method) && path.equals("/api/households/mealplans")) {
             if (!"-1".equals(params.get("perPage"))) wrong.add("A plan in pages");
             send(exchange, 200, Json.write(plan(flavor, params, v331, v2)));
             return;
         }
         send(exchange, 404, "{\"detail\":\"Not Found\"}");
+    }
+
+    /**
+     * The shopping lists. Both ways to add a recipe answer with the whole list. A list that is not there is a 404 in
+     * FastAPI's own words, the same as a place that is not there, but for v2.3, which does not expect it. A line sent back
+     * must be one of the recipe's as it was sent, but for one that stands for another recipe, which may have fewer lines.
+     */
+    static void shoppingLists(String flavor, HttpExchange exchange, String method, String rest, Map<String, String> params, String body, boolean v331, boolean v2) throws IOException {
+        if ("GET".equals(method) && rest.isEmpty()) {
+            if (!"-1".equals(params.get("perPage"))) wrong.add("Shopping lists in pages");
+            send(exchange, 200, Json.write(map("page", 1, "per_page", -1, "total", 3, "total_pages", 1, "next", null, "previous", null, "items", list(
+                map("id", MARKET, "name", " Tržnica ", "extras", map(), "householdId", FAMILY), map("id", SHOP, "name", null, "extras", map(), "householdId", FAMILY), map("id", "seznam", "name", "Brez pravega id")))));
+            return;
+        }
+        if (!"POST".equals(method)) {
+            send(exchange, 405, "{\"detail\":\"Method Not Allowed\"}");
+            return;
+        }
+        if (flavor.equals("readonly")) {
+            send(exchange, 403, "{\"detail\":{\"message\":\"Permission denied\",\"error\":true,\"exception\":null}}");
+            return;
+        }
+        if (flavor.equals("lapsed")) {
+            send(exchange, 200, "<!DOCTYPE html><html><body>Sign in to continue</body></html>");
+            return;
+        }
+        Object sent = Json.parse(body);
+        if (rest.isEmpty()) {
+            send(exchange, 201, Json.write(map("id", MADE, "name", Json.object(sent).get("name"), "listItems", list())));
+            return;
+        }
+        String[] parts = rest.split("/");
+        boolean several = parts.length == 3;
+        if (several && v2) {
+            send(exchange, 405, "{\"detail\":\"Method Not Allowed\"}");
+            return;
+        }
+        if (!Arrays.asList(MARKET, SHOP, MADE).contains(parts[1])) {
+            send(exchange, v2 ? 500 : 404, v2 ? "{\"detail\":{\"message\":\"An unexpected error occurred\",\"error\":true,\"exception\":null}}" : "{\"detail\":\"Not Found\"}");
+            return;
+        }
+        Map<String, Object> wanted = Json.object(several && Json.list(sent).size() == 1 ? Json.list(sent).get(0) : sent);
+        Map<String, Object> recipe = recipe(flavor, several ? Json.text(wanted.get("recipeId")) : parts[3], v331, v2);
+        if (!"recipe".equals(parts[2]) || recipe == null || several == (sent instanceof Map) || !(wanted.get("recipeIncrementQuantity") instanceof Double)) {
+            wrong.add("To a shopping list " + rest + " " + body);
+            send(exchange, 422, "{\"detail\":[]}");
+            return;
+        }
+        List<Object> own = Json.list(recipe.get("recipeIngredient"));
+        boolean whole = wanted.get("recipeIngredients") == null;
+        double times = (Double) wanted.get("recipeIncrementQuantity");
+        for (Object line : whole ? own : Json.list(wanted.get("recipeIngredients"))) {
+            boolean stands = false;
+            for (Object each : own) {
+                Map<String, Object> there = new LinkedHashMap<>(Json.object(each));
+                Map<String, Object> here = new LinkedHashMap<>(Json.object(line));
+                if (there.get("referencedRecipe") != null && here.get("referencedRecipe") != null) {
+                    there.put("referencedRecipe", null);
+                    here.put("referencedRecipe", null);
+                }
+                stands |= Json.write(there).equals(Json.write(here));
+            }
+            if (!stands) wrong.add("Not a line of the recipe's " + Json.write(line));
+            buy(Json.object(line), times, whole && v331);
+        }
+        if (flavor.equals("long")) send(exchange, 200, "[\"" + filled("x", 4 * 1024 * 1024) + "\"]");
+        else send(exchange, 200, Json.write(map("id", parts[1], "name", "Tržnica", "listItems", list(), "recipeReferences", list(map("recipeId", recipe.get("id"), "recipeQuantity", times)))));
+    }
+
+    /** One line goes on the list, or the lines of the recipe it stands for. Only the newest leaves out what is on hand, and only when it was sent no lines. */
+    static void buy(Map<String, Object> line, double times, boolean leavesOut) {
+        Map<String, Object> food = Json.object(line.get("food"));
+        if (leavesOut && Json.list(food.get("householdsWithIngredientFood")).contains("family")) return;
+        double amount = Json.number(line.get("quantity"), 0) * times;
+        List<Object> inside = Json.list(Json.path(line, "referencedRecipe", "recipeIngredient"));
+        for (Object each : inside) buy(Json.object(each), amount, leavesOut);
+        if (!inside.isEmpty()) return;
+        String name = !food.isEmpty() ? Json.text(food.get("name")) : line.get("referencedRecipe") != null ? Json.text(Json.path(line, "referencedRecipe", "name")) : Json.text(line.get("note"));
+        bought.add(Json.text(amount) + " " + name);
     }
 
     static Map<String, Object> cookbook(String id, String name, int position, String filter, String household) {
@@ -1060,6 +1244,27 @@ public final class MealieTest {
             recipe.put("recipeInstructions", list(step("", "", "Speci.", null)));
             return recipe;
         }
+        if (key.equals(LAZANJA) || key.equals("lazanja")) {
+            // Butter is on hand, in this household from the versions on that keep that for each, and flour only at the neighbours'.
+            Map<String, Object> recipe = map("id", LAZANJA, "slug", "lazanja", "name", "Lazanja", "image", null, "recipeServings", 4, "recipeYieldQuantity", 0,
+                "recipeYield", "", "createdAt", "2026-11-23T08:00:00", "lastMade", null);
+            Map<String, Object> white = line(null, 0.5, null, null, "", "L6");
+            white.put("referencedRecipe", map("id", "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c", "name", "Bešamel", "slug", "besamel", "recipeIngredient", list(
+                line(null, 500, unit("milliliter", "milliliters", "ml", "", true), food("mleko", ""), "", "B1"),
+                line(null, 50, unit("gram", "grams", "g", "", true), kept(food("maslo", ""), v2, "family"), "", "B2"),
+                line(null, 4, null, null, "žlica moke", "B3"))));
+            Map<String, Object> only = line(null, 1, null, null, "", "L7");
+            only.put("referencedRecipe", map("id", "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d", "name", "Prepraženo maslo", "slug", "maslo", "recipeIngredient", list(
+                line(null, 100, unit("gram", "grams", "g", "", true), kept(food("maslo", ""), v2, "family"), "", "M1"))));
+            recipe.put("recipeIngredient", list(
+                line(null, 1, null, food("jajce", "jajca"), "", "L1"),
+                line(null, 1, null, food("jajce", "jajca"), "", "L2"),
+                line("Omaka", 500, unit("gram", "grams", "g", "", true), v2 ? food("paradižnik", "") : kept(food("paradižnik", ""), false, "neighbours"), "", "L3"),
+                line(null, 20, unit("gram", "grams", "g", "", true), kept(food("maslo", ""), v2, "family"), "", "L4"),
+                white, only));
+            recipe.put("recipeInstructions", list(step("", "", "Zloži in speci.", null)));
+            return recipe;
+        }
         if (key.equals(POTICA) || key.equals("potica")) {
             Map<String, Object> recipe = map("id", POTICA, "slug", "potica", "name", "Potica", "image", null, "recipeServings", 12, "recipeYieldQuantity", 0,
                 "recipeYield", "", "createdAt", "2026-11-20T08:00:00", "lastMade", null);
@@ -1196,6 +1401,13 @@ public final class MealieTest {
 
     static Map<String, Object> food(String name, String plural) {
         return map("id", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString(), "name", name, "pluralName", plural, "description", "");
+    }
+
+    /** A food that a household has on hand, which older versions keep for everyone. */
+    static Map<String, Object> kept(Map<String, Object> food, boolean everyone, String household) {
+        if (everyone) food.put("onHand", true);
+        else food.put("householdsWithIngredientFood", list(household));
+        return food;
     }
 
     static Map<String, Object> step(String title, String summary, String text, Integer seconds, String... references) {

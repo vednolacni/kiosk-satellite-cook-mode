@@ -142,6 +142,10 @@ public final class ViewsTest {
         PluginViewFactory viewFactory;
         /** The kiosk view has a place in Compass, so KS brings it there when it is asked to. */
         boolean inCompass;
+        /** What went to Home Assistant, why it does not take it, or null when it does, and its answers while a test holds them back. */
+        final List<Map<String, Object>> haCalls = new ArrayList<>();
+        String haRefuses;
+        List<Runnable> haHeld;
 
         @Override public void registerView(String key, PluginViewFactory factory) {
             assertEquals(Cook.VIEW_KEY, key);
@@ -163,13 +167,25 @@ public final class ViewsTest {
                     callback.onResult(true, null, null);
                     main.post(() -> makeView(HEADER_DP));
                 });
+            } else if ("getHaEntityState".equals(command)) {
+                Map<String, Object> list = new HashMap<>();
+                list.put("entityId", arguments.get("entityId"));
+                list.put("status", "available");
+                list.put("attributes", Collections.singletonMap("supported_features", 127));
+                callback.onResult(true, list, null);
             } else {
                 callback.onResult(true, "getDeviceInfo".equals(command) ? Collections.singletonMap("name", "Letna Kuhinja") : null, null);
             }
         }
         @Override public void updateSettings(Map<String, Object> values) { saved.putAll(values); }
         @Override public void subscribe(String event) {}
-        @Override public void haCall(Map<String, Object> message, CommandCallback callback) { callback.onResult(true, null, null); }
+        @Override public void haCall(Map<String, Object> message, CommandCallback callback) {
+            haCalls.add(message);
+            String refusal = haRefuses;
+            Runnable answer = () -> callback.onResult(refusal == null, null, refusal);
+            if (haHeld != null) haHeld.add(answer);
+            else answer.run();
+        }
         @Override public void showOverlay(String key, OverlaySpec spec, OverlayFactory factory) {
             hideOverlay(key);
             Shown shown = new Shown(spec, factory);
@@ -791,7 +807,7 @@ public final class ViewsTest {
                 retry.setText(words.retry);
                 for (String text : new String[] {words.problemAuth, words.problemHost, words.problemNetwork, words.problemOther, words.recipeMissing,
                         words.problemReadOnly, words.problemNotApi, words.problemLocalName, words.problemTls, words.problemPrivate, words.problemLimit,
-                        words.problemAuthPassing, words.tooManyTimers}) {
+                        words.problemAuthPassing, words.tooManyTimers, String.format(words.shopFailed, "Pečen piščanec z limono in rožmarinom, n…")}) {
                     problem.setText(text);
                     layout();
                     cutShort(problem, Collections.singletonList(Pattern.compile(Pattern.quote(text))), language + ", " + app.title);
@@ -1738,7 +1754,7 @@ public final class ViewsTest {
         layout();
         tap(find(s.all));
         assertTrue(find(s.all).isSelected() && !again.isSelected());
-        assertNotNull(find("Bučna juha"));
+        assertNotNull(find("Gobova kremna juha"));
         assertNotNull(find("Lazanja"));
     }
 
@@ -1819,6 +1835,255 @@ public final class ViewsTest {
         assertTrue(viewContext.claimedSideways.contains(chips()));
         assertTrue(viewContext.claimedOther.isEmpty());
         leaveView();
+    }
+
+    // The shopping list.
+
+    /** Settings with a to-do list in Home Assistant for the ingredients. */
+    private static Map<String, Object> shopping(String language) {
+        Map<String, Object> values = settings(language);
+        values.put("todoList", "todo.shopping_list");
+        return values;
+    }
+
+    /** Home Assistant takes all that is still to go. */
+    private void listTakesAll() {
+        for (int i = 0; i < 40 && !host.haHeld.isEmpty(); i++) {
+            host.haHeld.remove(0).run();
+            later(Shopping.NEXT_MS);
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theIngredientsGoOnAListInHomeAssistant() {
+        begin("shopping", true, shopping("Slovenščina"));
+        open();
+        tap(find("Goveji golaž"));
+        TextView button = find(s.shop);
+        assertInView(button);
+        assertTrue("as high as a finger needs", button.getHeight() >= theme.px(48));
+        // At the other end of the title's row.
+        View heading = (View) button.getParent();
+        assertEquals(center(find(s.ingredients))[1], center(button)[1], 1.5f);
+        assertEquals(heading.getWidth(), button.getRight());
+        assertInView(find(s.overnight));
+        assertNamed(mainView());
+        shot("1-add");
+        assertReadable("1-add");
+
+        // With one of them ticked it is the rest that goes, and the same button says so.
+        int height = heading.getHeight();
+        tap(find("mast"));
+        assertSame(button, find(s.shopRest));
+        assertEquals(height, heading.getHeight());
+        assertEquals(heading.getWidth(), button.getRight());
+        shot("2-rest");
+        assertReadable("2-rest");
+
+        // It takes a moment, in which another tap does nothing.
+        host.haHeld = new ArrayList<>();
+        tap(button);
+        assertSame(button, find(s.shopping));
+        assertFalse(button.isEnabled());
+        tap(button);
+        assertEquals(1, host.haCalls.size());
+        shot("3-busy");
+        assertReadable("3-busy");
+        listTakesAll();
+        assertSame(button, find(s.shopped));
+        assertTrue(button.isEnabled());
+        assertEquals("all but the lard and the title", 7, host.haCalls.size());
+        Map<String, Object> meat = Json.object(host.haCalls.get(0).get("service_data"));
+        assertEquals("goveje meso", meat.get("item"));
+        assertEquals("800 g, za golaž", meat.get("description"));
+        shot("4-done");
+        assertReadable("4-done");
+
+        // Another tap asks first, and a no leaves it at that.
+        tap(button);
+        assertNotNull(find(s.shopAgainAsk));
+        assertInView(find(s.shopAgain));
+        shot("5-again");
+        assertReadable("5-again");
+        tap(find(s.cancel));
+        assertNull(find(s.shopAgainAsk));
+        assertEquals(7, host.haCalls.size());
+
+        // Home Assistant refuses the second. It says so over the page, and Try again goes on from there.
+        tap(button);
+        tap(find(s.shopAgain));
+        host.haRefuses = "timeout: No answer";
+        listTakesAll();
+        // The first was asked for before that.
+        assertEquals(9, host.haCalls.size());
+        TextView problem = find(String.format(s.shopFailed, "Goveji golaž"));
+        assertInView(problem);
+        assertEquals(theme.color("onErrorContainer"), problem.getCurrentTextColor());
+        assertSame(button, find(s.shopRest));
+        shot("6-failed");
+        assertReadable("6-failed");
+        host.haRefuses = null;
+        host.haHeld = null;
+        tap(find(s.retry));
+        later(1000);
+        assertNull(find(String.format(s.shopFailed, "Goveji golaž")));
+        assertSame(button, find(s.shopped));
+        assertEquals("six more, from the second on", 15, host.haCalls.size());
+
+        // Without a list there is no button, and the title stands alone.
+        cook.configure(settings("Slovenščina"));
+        settle();
+        assertNull(find(s.shopped));
+        assertNotNull(find(s.ingredients));
+        assertEquals(View.GONE, button.getVisibility());
+    }
+
+    /** Whatever it says, in every language, none of it is cut and the lines under it stay where they are. */
+    @Test @Config(qualifiers = "w400dp-h800dp-port-xhdpi")
+    public void theShoppingButtonOnANarrowScreen() throws RecipeSource.SourceException {
+        shoppingButton("shopping-narrow", false);
+    }
+
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void theShoppingButtonOnASmallTablet() throws RecipeSource.SourceException {
+        shoppingButton("shopping-small", true);
+    }
+
+    @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
+    public void theShoppingButtonOnAStandingTablet() throws RecipeSource.SourceException {
+        shoppingButton("shopping-port", false);
+    }
+
+    private void shoppingButton(String shots, boolean dark) throws RecipeSource.SourceException {
+        for (String language : new String[] {"English", "Slovenščina", "Français", "Deutsch"}) {
+            if (cook != null) cook.stop();
+            content.removeAllViews();
+            begin(shots + "-" + Strings.of(language, Settings.App.TANDOOR).locale.getLanguage(), dark, shopping(language));
+            open();
+            tap(find("Goveji golaž"));
+            TextView button = find(s.shop);
+            View heading = (View) button.getParent();
+            int height = heading.getHeight();
+            boolean under = button.getTop() > 0 && button.getTop() >= find(s.ingredients).getBottom();
+            reveal(button);
+            shot("1-add");
+            shopping(button, s.shop, height, under);
+
+            List<Recipe.Ingredient> lines = new ArrayList<>();
+            for (Recipe.Ingredient line : kitchen.recipe("1").ingredients()) if (!line.header) lines.add(line);
+            cook.toggle(lines.get(0));
+            settle();
+            shot("2-rest");
+            shopping(button, s.shopRest, height, under);
+            for (int i = 1; i < lines.size(); i++) cook.toggle(lines.get(i));
+            settle();
+            assertFalse("nothing to do", button.isEnabled());
+            shot("3-on-hand");
+            shopping(button, s.shopOnHand, height, under);
+
+            for (Recipe.Ingredient line : lines) cook.toggle(line);
+            host.haHeld = new ArrayList<>();
+            tap(button);
+            shot("4-busy");
+            shopping(button, s.shopping, height, under);
+            listTakesAll();
+            shot("5-done");
+            shopping(button, s.shopped, height, under);
+        }
+    }
+
+    /** The button says this, is a whole one in the place it had, and what stands under it has not moved. */
+    private void shopping(TextView button, String label, int height, boolean under) {
+        assertSame(button, find(label));
+        View heading = (View) button.getParent();
+        assertReadable(label);
+        assertTrue(label, button.getHeight() >= theme.px(48) && button.getLeft() >= 0 && button.getRight() <= heading.getWidth());
+        assertEquals(label + " in a row of its own", under, button.getTop() >= find(s.ingredients).getBottom());
+        assertEquals("the lines under " + label, height, heading.getHeight());
+    }
+
+    /** Which of the app's lists, on a screen too low for all of them. */
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void aShoppingListIsChosenOnALowScreen() {
+        Map<String, Object> values = settings("Deutsch");
+        values.put("recipeApp", "Mealie");
+        begin("shopping-lists", true, values);
+        s = Strings.of("Deutsch", Settings.App.MEALIE);
+        String[] names = {"Wocheneinkauf", "Drogerie", "", "Markt am Samstag", "Für das große Sommerfest mit der ganzen Familie und allen Nachbarn aus unserer Straße im Garten hinter dem Haus", "Bäcker", "Getränke", "Baumarkt"};
+        for (int i = 0; i < names.length; i++) kitchen.lists.add(new RecipeSource.ShoppingList("list-" + i, names[i]));
+        open();
+        tap(find("Goveji golaž"));
+        tap(find(s.shop));
+        TextView question = find(s.shopWhich);
+        assertInView(question);
+        TextView no = find(s.cancel);
+        assertInView(no);
+        TextView first = find("Wocheneinkauf");
+        assertInView(first);
+        ScrollView lists = enclosingScroll(first);
+        assertNotNull("too many for this screen", lists);
+        assertTrue(lists.canScrollVertically(1));
+        View card = (View) lists.getParent();
+        assertTrue("the card is on the screen", center(card)[1] - card.getHeight() / 2f >= theme.px(8) && center(card)[1] + card.getHeight() / 2f <= content.getHeight() - theme.px(8));
+        assertTrue("room for more than one", lists.getHeight() >= theme.px(120));
+        assertNotNull("the one without a name", find(s.shoppingList));
+        assertNamed(card);
+        shot("1-lists");
+        assertReadable("1-lists");
+
+        // A finger moves them, and a touch beside the card or the no puts nothing on any list.
+        float[] at = center(lists);
+        swipe(at[0] / content.getWidth(), at[1] / content.getHeight(), at[0] / content.getWidth(), 0.1f);
+        rest();
+        assertTrue(lists.getScrollY() > 0);
+        tap(no);
+        assertNull(find(s.shopWhich));
+        tap(find(s.shop));
+        assertEquals("from the first again", 0, lists.getScrollY());
+        tapAt(4, 4);
+        assertNull(find(s.shopWhich));
+        assertTrue(kitchen.shopped.isEmpty());
+
+        tap(find(s.shop));
+        TextView last = find("Baumarkt");
+        reveal(last);
+        assertInView(last);
+        assertTrue(last.getHeight() >= theme.px(48));
+        shot("2-last");
+        assertReadable("2-last");
+        tap(last);
+        assertNull(find(s.shopWhich));
+        assertEquals(Collections.singletonList("1 for 4.0 on list-7 without 0"), kitchen.shopped);
+        assertNotNull(find(s.shopped));
+
+        // The next question is one with a yes, and has no lists in it.
+        tap(find(s.shopped));
+        assertNotNull(find(s.shopAgain));
+        assertNull(find("Wocheneinkauf"));
+        shot("3-again");
+        assertReadable("3-again");
+    }
+
+    /** Two lists stand under the question with room to spare. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void oneOfTwoShoppingLists() {
+        Map<String, Object> values = settings("English");
+        values.put("recipeApp", "Mealie");
+        values.put("look", "Warm kitchen");
+        begin("shopping-two", false, values);
+        kitchen.lists.add(new RecipeSource.ShoppingList("a", "Groceries"));
+        kitchen.lists.add(new RecipeSource.ShoppingList("b", "Farmers' market"));
+        open();
+        tap(find("Goveji golaž"));
+        tap(find(s.shop));
+        assertNotNull(find(s.shopWhich));
+        ScrollView lists = enclosingScroll(find("Groceries"));
+        assertFalse(lists.canScrollVertically(1));
+        assertInView(find("Farmers' market"));
+        shot("lists");
+        assertReadable("lists");
+        tap(find("Farmers' market"));
+        assertEquals(Collections.singletonList("1 for 4.0 on b without 0"), kitchen.shopped);
     }
 
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
@@ -3840,6 +4105,33 @@ public final class ViewsTest {
         assertNotNull(find("2 / 7"));
         assertTrue("the list is still open", described(s.ingredients).isSelected());
         assertNotNull(find("garlic"));
+    }
+
+    /** The ingredients on their way to the shopping list, and Mealie's cookbooks over the recipes, as the README shows them. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theShoppingListAndTheCookbooksForTheReadme() {
+        foodPhotos = true;
+        english = true;
+        Map<String, Object> values = shopping("English");
+        values.put("recipeApp", "Mealie");
+        begin("readme", true, values);
+        kitchen.shelve();
+        open();
+        tap(find("Sunday lunch"));
+        assertTrue(find("Sunday lunch").isSelected());
+        assertNotNull(find("Lasagne"));
+        assertNull(find("Sourdough bread"));
+        assertFalse("the photos are in", picturesPending(content));
+        assertReadable("cookbooks");
+        shot("cookbooks");
+        tap(find("Beef goulash"));
+        tap(find("lard"));
+        tap(find("salt, to taste"));
+        enclosingScroll(find("lard")).scrollTo(0, 0);
+        layout();
+        assertInView(find(s.shopRest));
+        assertReadable("shopping");
+        shot("shopping");
     }
 
     /** With the kiosk's timers in the list: the step's own, one set by voice and one that another kiosk shares. */

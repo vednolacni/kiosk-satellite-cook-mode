@@ -300,6 +300,23 @@ public final class CookTest {
         public Recipe recipe(String id) throws SourceException { calls.add("recipe " + id); if (fail != null) throw fail; return recipe; }
         public void viewed(String id) { calls.add("viewed " + id); }
         public void cooked(String id, double servings) throws SourceException { calls.add("cooked " + id + " " + servings); if (fail != null) throw fail; }
+        /** The app's shopping lists, and whether all of a recipe is on hand when it is to go on one. */
+        final List<ShoppingList> lists = new ArrayList<>();
+        boolean allOnHand;
+        public List<ShoppingList> shoppingLists() throws SourceException { calls.add("lists"); if (bug != null) throw bug; if (fail != null) throw fail; return new ArrayList<>(lists); }
+        public ShoppingList newShoppingList(String name) {
+            calls.add("new list " + name);
+            lists.add(new ShoppingList("made", name));
+            return lists.get(lists.size() - 1);
+        }
+        public boolean shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+            StringBuilder names = new StringBuilder();
+            for (Recipe.Ingredient line : without) names.append(" ").append(line.food);
+            calls.add("shop " + recipeId + " for " + servings + " on " + list + " without" + (names.length() == 0 ? " nothing" : names));
+            if (bug != null) throw bug;
+            if (fail != null) throw fail;
+            return !allOnHand;
+        }
         /** What a picture needs sent along. Tandoor's and Mealie's need nothing, Norish's its key. */
         Map<String, String> headers = Collections.emptyMap();
         public Map<String, String> imageHeaders(String url) { return headers; }
