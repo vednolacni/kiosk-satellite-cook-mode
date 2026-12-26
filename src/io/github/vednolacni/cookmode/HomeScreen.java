@@ -149,7 +149,7 @@ final class HomeScreen implements Screen {
         orderRecent = chip(strings.recent, () -> actions.showOrder(RecipeSource.Order.RECENT));
         orderRow.addView(orderAll, parts.wrap());
         orderRow.addView(orderRecent, parts.after(8));
-        orderRow.addOnLayoutChangeListener((row, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> showSought());
+        orderRow.addOnLayoutChangeListener((row, l, t, r, b, oldL, oldT, oldR, oldB) -> showSought());
         orders = new HorizontalScrollView(parts.context());
         orders.setHorizontalScrollBarEnabled(false);
         // A chip cut off at the edge says there is more, and one that ends just there would not.
