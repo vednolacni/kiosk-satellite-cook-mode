@@ -77,6 +77,8 @@ public final class MealieTest {
     static volatile int shakes = 500;
     /** Whether every list of recipes goes wrong, with a filter or without. */
     static volatile boolean listless;
+    /** Something that happens while the next list with a filter is on its way. */
+    static volatile Runnable meanwhile;
     /** Whether a server cannot say whose the token is just now. */
     static volatile boolean selfless;
     /** Golaž's picture key, which a new picture changes. */
@@ -400,13 +402,22 @@ public final class MealieTest {
         assert kind(() -> shaky.recipes("piškoti", RecipeSource.Order.NAME, 1)) == RecipeSource.SourceException.Kind.SERVER;
         listless = false;
         assert names(shaky.recipes("piškoti", RecipeSource.Order.NAME, 2)).equals(names(second));
-        // The answer of another search, which can come late, says nothing of this one.
-        shaking = 1;
-        shaky.recipes("piškoti", RecipeSource.Order.NAME, 1);
-        shaky.recipes("torta", RecipeSource.Order.NAME, 1);
-        requests.clear();
-        shaky.recipes("piškoti", RecipeSource.Order.NAME, 2);
-        assert requests.size() == 1 && !last().contains("queryFilter") : requests;
+        // Of two searches at once the one that began last is on show, so the other one, which comes after it, says nothing
+        // of its pages.
+        for (String earlier : new String[] {"torta", "piškoti"}) {
+            meanwhile = () -> {
+                shaking = 1;
+                try {
+                    shaky.recipes("piškoti", RecipeSource.Order.NAME, 1);
+                } catch (RecipeSource.SourceException trouble) {
+                    throw new IllegalStateException(trouble);
+                }
+            };
+            shaky.recipes(earlier, RecipeSource.Order.NAME, 1);
+            requests.clear();
+            shaky.recipes("piškoti", RecipeSource.Order.NAME, 2);
+            assert requests.size() == 1 && !last().contains("queryFilter") : earlier + " " + requests;
+        }
         shaky.recipes("piškoti", RecipeSource.Order.NAME, 1);
         // One that finds the filter wrong only on a later page does so each time. What is on show goes on with it all the
         // same, and the search starts anew without it.
@@ -877,6 +888,12 @@ public final class MealieTest {
 
     static void start(String flavor) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        // Several at once, as a real one.
+        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(task -> {
+            Thread thread = new Thread(task);
+            thread.setDaemon(true);
+            return thread;
+        }));
         server.createContext("/", exchange -> {
             try {
                 answer(flavor, exchange);
@@ -1213,6 +1230,9 @@ public final class MealieTest {
             }
         }
         if (filter != null) {
+            Runnable first = meanwhile;
+            meanwhile = null;
+            if (first != null) first.run();
             if (shaking > 0 && --shaking == 0) {
                 send(exchange, shakes, "{\"detail\":\"database is locked\"}");
                 return;

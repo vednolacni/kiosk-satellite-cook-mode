@@ -2460,12 +2460,14 @@ final class Cook implements Ui.Actions {
         if (host == null) return;
         boolean wasLink = linkOpen;
         endSession();
-        firstPage();
+        page = Model.Page.HOME;
+        clearBanner();
         if (wasLink) guardCommand("hideOverlayPage");
         // The window closes, and what is still on its way is not wanted any more. The kiosk view stays where the cook put it,
         // on its first page.
         if (shown || onItsWay()) close();
         else updateDock();
+        if (onScreen()) needRecipes();
         updateAwake();
         changed();
     }

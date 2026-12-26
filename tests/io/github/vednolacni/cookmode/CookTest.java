@@ -1774,17 +1774,7 @@ public final class CookTest {
                 cook.close();
                 ui.actions.viewShown(Collections.<String>emptyList());
             }
-            cook.showOrder(RecipeSource.Order.RECENT);
-            net.runAll();
-            RecipeSource.Summary first = ui.model.recipes.get(0);
-            cook.showCookbook(sunday);
-            Runnable list = net.queue.remove(0);
-            cook.openRecipe(first);
-            net.runAll();
-            source.fail = down();
-            list.run();
-            source.fail = null;
-            assert ui.model.page == Model.Page.RECIPE && ui.model.banner == null;
+            RecipeSource.Summary first = loseList(sunday);
             if (way == 0) cook.home();
             else if (way == 1) cook.backToPlan();
             else cook.endCooking();
@@ -1798,17 +1788,41 @@ public final class CookTest {
             assert net.queue.isEmpty();
         }
 
-        // With nobody to see it, it waits until the panel opens.
-        fresh(settings());
-        net.runAll();
-        cook.execute("endCooking");
-        assert net.queue.isEmpty();
-        cook.execute("openCookMode");
-        assert ui.model.recipesLoading;
+        // With nobody to see it, it waits until the panel opens, also when End cooking is what closes the panel.
+        for (boolean open : new boolean[] {false, true}) {
+            fresh(settings());
+            source.books = new ArrayList<>(Collections.singletonList(sunday));
+            net.runAll();
+            if (open) {
+                cook.execute("openCookMode");
+                net.runAll();
+                loseList(sunday);
+            }
+            cook.execute("endCooking");
+            assert net.queue.isEmpty() && ui.model.page == Model.Page.HOME : open;
+            cook.execute("openCookMode");
+            assert ui.model.recipesLoading;
+        }
         // On its way, it is not asked for twice.
         int waiting = net.queue.size();
         cook.home();
         assert net.queue.size() == waiting;
+    }
+
+    /** The recipes of a cookbook do not come while the cook is in a recipe out of the list before, which is what this returns. */
+    static RecipeSource.Summary loseList(RecipeSource.Cookbook book) {
+        cook.showOrder(RecipeSource.Order.RECENT);
+        net.runAll();
+        RecipeSource.Summary first = ui.model.recipes.get(0);
+        cook.showCookbook(book);
+        Runnable list = net.queue.remove(0);
+        cook.openRecipe(first);
+        net.runAll();
+        source.fail = down();
+        list.run();
+        source.fail = null;
+        assert ui.model.page == Model.Page.RECIPE && ui.model.banner == null;
+        return first;
     }
 
     /** The app's cookbooks over the list: one chosen at a time, and none that the app no longer has. */
