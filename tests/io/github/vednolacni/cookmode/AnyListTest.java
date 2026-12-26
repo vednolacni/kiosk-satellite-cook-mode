@@ -15,8 +15,9 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * AnyListSource against local servers that answer the way AnyList's own apps are answered, as the community's clients
  * have learned it: a multipart sign-in for an access token and a refresh token, a refresh that can be refused, and one
- * protocol buffer answer that holds the whole account. The answers are built here from field numbers alone, by an
- * encoder of the test's own, and the account is a made-up one. Nothing of AnyList's or of any client's code is in here.
+ * protocol buffer answer that holds the whole account. An item for a shopping list goes to them in a message of its own.
+ * The answers are built here from field numbers alone, by an encoder of the test's own, and the account is a made-up
+ * one. Nothing of AnyList's or of any client's code is in here.
  */
 public final class AnyListTest {
     static final String EMAIL = "kuhar@example.test";
@@ -123,7 +124,14 @@ public final class AnyListTest {
             .str(11, "photo1").str(13, "https://photos.example/golaz.jpg")
             .num(14, 2.5).varint(15, 4).varint(18, 7200).varint(19, 900).str(20, "4 servings").fixed32(99);
         Enc palacinke = recipe(PALACINKE, "Palačinke", 200).str(9, "Fry.").str(11, "p-h_o1").str(20, "12 pancakes").varint(19, 600);
-        Enc juha = recipe(JUHA, "Juha", 100).str(9, "Boil.").str(20, "Serves 6").varint(18, 59);
+        Enc juha = recipe(JUHA, "Juha", 100).str(9, "Boil.").str(20, "Serves 6").varint(18, 59)
+            .msg(8, line("3 carrots", "carrots", "3", "", false))
+            .msg(8, line("1 cup oil", "oil", "1 cup", "", false))
+            .msg(8, line("2 tbsp oil", "oil", "2 tbsp", "for the top", false))
+            .msg(8, line("1/3 Cup oil", "oil", "1/3 Cup", "", false))
+            .msg(8, line("2 eggs", "", "2", "", false))
+            .msg(8, line("200 g", "", "200 g", "", false))
+            .msg(8, line("1 carrot", "Carrots", "1", "čez noč", false));
         Enc ricet = recipe(RICET, "Ričet", 400).str(9, "Cook.").str(11, "../etc").str(13, "http://insecure.example/x.jpg").str(7, "not an address");
         Enc nameless = recipe("a1000000000000000000000000000005", " ", 50);
         Enc recipes = new Enc().num(1, 1).msg(3, golaz).msg(3, palacinke).msg(3, juha).msg(3, ricet).msg(3, nameless).msg(3, recipe(JUHA, "Duplicate", 1)).str(9, "recipe-data-id");
@@ -140,11 +148,25 @@ public final class AnyListTest {
             .msg(4, event("e7", "2025-01-01", "Long ago", "", "", "l-dinner", 1, 0))
             .msg(4, event("e8", "garbage", "No date", "", "", "l-dinner", 1, 0))
             .msg(4, event("e9", "2026-11-18", "Ričet", "", RICET, "l-dinner", 0, 0.5));
-        return new Enc().msg(1, new Enc().str(1, "shopping lists are not read")).msg(3, recipes).msg(4, calendar).msg(5, new Enc().str(1, "nor is this")).bytes();
+        Enc lists = new Enc()
+            .msg(1, new Enc().str(1, "list-old").num(2, 5).str(3, "Hardware").str(5, "u"))
+            .msg(1, list(GROCERIES, "Groceries"))
+            .msg(2, list(NAMELESS, " "))
+            .msg(1, list("", "No id"))
+            .str(3, "unmodified").str(5, "not there").str(5, NAMELESS).str(5, GROCERIES).msg(6, new Enc().str(1, GROCERIES));
+        return new Enc().msg(1, lists).msg(3, recipes).msg(4, calendar).msg(5, new Enc().str(1, "this is not read")).bytes();
+    }
+
+    static final String GROCERIES = "b1000000000000000000000000000001";
+    static final String NAMELESS = "b1000000000000000000000000000002";
+
+    /** A shopping list with an item on it, which the plugin has no use for. */
+    static Enc list(String id, String name) {
+        return new Enc().str(1, id).str(3, name).msg(4, new Enc().str(1, "item").str(4, "milk"));
     }
 
     public static void main(String[] args) throws Exception {
-        for (String flavor : new String[] {"ok", "expiring", "stale", "wrong", "locked", "web", "down", "limit", "garbage", "huge", "gate", "dead"}) start(flavor);
+        for (String flavor : new String[] {"ok", "expiring", "stale", "wrong", "locked", "web", "down", "limit", "garbage", "huge", "gate", "dead", "tiring", "reading", "page", "nolists"}) start(flavor);
         try {
             settings();
             reading();
@@ -153,6 +175,7 @@ public final class AnyListTest {
             plans();
             lists();
             recipes();
+            shopping();
             keeping();
             signIn();
             failures();
@@ -411,7 +434,7 @@ public final class AnyListTest {
         } catch (RecipeSource.SourceException e) {
             assert e.kind == RecipeSource.SourceException.Kind.NOT_FOUND;
         }
-        // Nothing is written to AnyList.
+        // Neither of these is written to AnyList.
         source.viewed(GOLAZ);
         try {
             source.cooked(GOLAZ, 4);
@@ -420,6 +443,179 @@ public final class AnyListTest {
             assert e.kind == RecipeSource.SourceException.Kind.UNSUPPORTED;
         }
         assert source.imageHeaders("https://photos.anylist.com/x.jpg").isEmpty();
+    }
+
+    /** What went on a list, by the food that each line names, or by its own words. */
+    static List<String> shop(AnyListSource source, String list, String recipe, double servings, List<Recipe.Ingredient> without) throws RecipeSource.SourceException {
+        shopped.clear();
+        added.clear();
+        source.shop(list, recipe, servings, without, shopped);
+        return said(shopped);
+    }
+
+    static List<String> said(List<Recipe.Ingredient> lines) {
+        List<String> said = new ArrayList<>();
+        for (Recipe.Ingredient line : lines) said.add(line.raw);
+        return said;
+    }
+
+    /** What went the last time, also when it did not all go, and what the server was asked to add then. */
+    static final List<Recipe.Ingredient> shopped = new ArrayList<>();
+    static final List<String> added = Collections.synchronizedList(new ArrayList<String>());
+    static final Set<String> ids = Collections.synchronizedSet(new HashSet<String>());
+    /** How many items a server still takes before it asks for a pause. */
+    static final java.util.concurrent.atomic.AtomicInteger mayAdd = new java.util.concurrent.atomic.AtomicInteger(1000);
+
+    /** Each food goes on the chosen list as an item of its own, for the servings, and one by one. */
+    static void shopping() throws Exception {
+        final List<Recipe.Ingredient> none = Collections.emptyList();
+        AnyListSource source = source("ok");
+        // In the account's own order, and what that does not name comes last.
+        List<RecipeSource.ShoppingList> lists = source.shoppingLists();
+        assert lists.equals(Arrays.asList(new RecipeSource.ShoppingList(NAMELESS, ""), new RecipeSource.ShoppingList(GROCERIES, "Groceries"), new RecipeSource.ShoppingList("list-old", "Hardware"))) : lists.size();
+        List<Recipe.Ingredient> juha = source.recipe(JUHA).ingredients();
+        assert juha.size() == 7 && source.takes(juha.get(4)) && !source.takes(juha.get(5));
+
+        // Lines of the same food are one item, amounts of one unit add up, and a line that names nothing to buy stays off.
+        int before = requests.size();
+        assert shop(source, GROCERIES, JUHA, 6, none).equals(Arrays.asList("3 carrots", "1 carrot", "1 cup oil", "2 tbsp oil", "1/3 Cup oil", "2 eggs")) : said(shopped);
+        assert added.equals(Arrays.asList(GROCERIES + " carrots [4||4] (čez noč)", GROCERIES + " oil [||1⅓ cup, 2 tbsp] (for the top)", GROCERIES + " eggs [2||2] ()")) : added;
+        assert requests.size() == before + 3 && requests.get(before).startsWith("POST /ok/data/shopping-lists/update access=A") : requests.subList(before, requests.size());
+        // For the servings, with the amount and the unit apart where there is only one of each. What has no amount says so in words.
+        assert shop(source, "list-old", GOLAZ, 6, none).size() == 5 && added.equals(Arrays.asList("list-old beef [3|cups|3 cups] (diced)", "list-old onion [2.25|kg|2¼ kg] ()",
+            "list-old paprika [0.75|tsp|¾ tsp] ()", "list-old garlic [] (2-3 cloves)", "list-old salt [] (to taste)")) : added;
+        // What is ticked off stays off, and of the oil only the rest goes.
+        assert shop(source, GROCERIES, JUHA, 12, Arrays.asList(juha.get(0), juha.get(1), juha.get(3))).equals(Arrays.asList("2 tbsp oil", "2 eggs", "1 carrot")) : said(shopped);
+        assert added.equals(Arrays.asList(GROCERIES + " oil [4|tbsp|4 tbsp] (for the top)", GROCERIES + " eggs [4||4] ()", GROCERIES + " Carrots [2||2] (čez noč)")) : added;
+        before = requests.size();
+        assert shop(source, GROCERIES, JUHA, 6, juha).isEmpty() && requests.size() == before;
+
+        // AnyList asks for a pause halfway: what went is known, and only the rest goes with the next try.
+        mayAdd.set(1);
+        RecipeSource.SourceException pause = problem(() -> shop(source, GROCERIES, JUHA, 6, none));
+        assert pause.kind == RecipeSource.SourceException.Kind.SERVER && pause.passing && said(shopped).equals(Arrays.asList("3 carrots", "1 carrot")) : pause.getMessage() + said(shopped);
+        mayAdd.set(1000);
+        assert shop(source, GROCERIES, JUHA, 6, new ArrayList<>(shopped)).equals(Arrays.asList("1 cup oil", "2 tbsp oil", "1/3 Cup oil", "2 eggs")) : said(shopped);
+
+        // A list or a recipe that is gone. Nothing is sent for either.
+        before = requests.size();
+        assert problem(() -> shop(source, "gone", JUHA, 6, none)).kind == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert problem(() -> shop(source, GROCERIES, GONE, 6, none)).kind == RecipeSource.SourceException.Kind.NOT_FOUND && requests.size() == before;
+
+        // A token that has expired since is renewed, and the same item goes again. Who signed in is known from the sign-in.
+        AnyListSource tiring = source("tiring");
+        before = requests.size();
+        assert shop(tiring, GROCERIES, JUHA, 6, none).size() == 6 && added.size() == 3 : added;
+        assert requests.subList(before, requests.size()).equals(Arrays.asList("POST /tiring/auth/token", "POST /tiring/data/user-data/get access=A1", "POST /tiring/data/shopping-lists/update access=A1",
+            "POST /tiring/auth/token/refresh", "POST /tiring/data/shopping-lists/update access=A2", "POST /tiring/data/shopping-lists/update access=A2", "POST /tiring/data/shopping-lists/update access=A2")) : requests.subList(before, requests.size());
+        // An account that may only be read, and a page where AnyList's answer should be. Neither counts as gone on the list.
+        RecipeSource.SourceException reading = problem(() -> shop(source("reading"), GROCERIES, JUHA, 6, none));
+        assert reading.kind == RecipeSource.SourceException.Kind.SERVER && reading.getMessage().contains("refused to add to the shopping list (HTTP 403)") && shopped.isEmpty() : reading.getMessage();
+        assert problem(() -> shop(source("page"), GROCERIES, JUHA, 6, none)).kind == RecipeSource.SourceException.Kind.NOT_API && shopped.isEmpty();
+
+        // No list: none is made, and one that was made in AnyList since is found once what was kept is a few seconds old.
+        AnyListSource bare = source("nolists");
+        before = requests.size();
+        assert bare.shoppingLists().isEmpty() && bare.shoppingLists().isEmpty() && requests.size() == before + 2;
+        assert problem(() -> bare.newShoppingList("Shopping list")).kind == RecipeSource.SourceException.Kind.NOT_FOUND && requests.size() == before + 2;
+        clock.addAndGet(11_000);
+        assert bare.shoppingLists().size() == 3 && requests.size() == before + 3;
+    }
+
+    interface Attempt {
+        void run() throws Exception;
+    }
+
+    static RecipeSource.SourceException problem(Attempt attempt) throws Exception {
+        try {
+            attempt.run();
+        } catch (RecipeSource.SourceException e) {
+            assert !e.getMessage().contains(PASSWORD) && !e.getMessage().contains("A1") : e.getMessage();
+            return e;
+        }
+        throw new AssertionError("Nothing went wrong");
+    }
+
+    /** AnyList's place for a change to a shopping list: a form with one part, a message with one new item in it. */
+    static void update(String flavor, HttpExchange exchange, byte[] body, String access) throws IOException {
+        if ("tiring".equals(flavor) && "A1".equals(access) || access.isEmpty()) {
+            reply(exchange, 401, "application/json", "{\"error\":\"token\"}");
+            return;
+        }
+        if ("reading".equals(flavor)) {
+            reply(exchange, 403, "text/plain", "no");
+            return;
+        }
+        if ("page".equals(flavor)) {
+            reply(exchange, 200, "text/html", "<html>Sign in to the network</html>");
+            return;
+        }
+        if (mayAdd.getAndDecrement() <= 0) {
+            reply(exchange, 429, "text/plain", "slow down");
+            return;
+        }
+        String type = exchange.getRequestHeaders().getFirst("Content-Type");
+        String boundary = type == null ? "" : type.replace("multipart/form-data; boundary=", "");
+        String form = new String(body, StandardCharsets.ISO_8859_1);
+        String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"operations\"\r\nContent-Type: application/octet-stream\r\n\r\n";
+        String tail = "\r\n--" + boundary + "--\r\n";
+        if (boundary.length() < 20 || !form.startsWith(head) || !form.endsWith(tail)) {
+            wrong.add("Not a form with the operations: " + type + " " + form);
+            return;
+        }
+        Proto operations = new Proto(form.substring(head.length(), form.length() - tail.length()).getBytes(StandardCharsets.ISO_8859_1));
+        for (int count = 1; operations.next(); count++) {
+            if (operations.field != 1 || count > 1) wrong.add("More than one operation");
+            String handler = "", user = "", list = "", item = "", said = "";
+            for (Proto operation = operations.message(); operation.next(); ) {
+                switch (operation.field) {
+                    case 1:
+                        for (Proto about = operation.message(); about.next(); ) {
+                            if (about.field == 1) made(about.string());
+                            else if (about.field == 2) handler = about.string();
+                            else if (about.field == 3) user = about.string();
+                            else wrong.add("Metadata " + about.field);
+                        }
+                        break;
+                    case 2: list = operation.string(); break;
+                    case 3: made(item = operation.string()); break;
+                    case 6: said = item(operation.message(), list, item, user); break;
+                    default: wrong.add("Operation " + operation.field);
+                }
+            }
+            if (!handler.equals("add-shopping-list-item") || !user.equals("u")) wrong.add("By " + user + " for " + handler);
+            added.add(list + " " + said);
+        }
+        reply(exchange, 200, "application/x-protobuf", new Enc().msg(1, new Enc().str(1, "list").num(2, 1)).str(3, "operation").bytes());
+    }
+
+    /** The new item, which says the same of itself as the operation says of it. */
+    static String item(Proto message, String list, String id, String user) {
+        String name = "", details = "", quantity = "";
+        int same = 0;
+        while (message.next()) {
+            switch (message.field) {
+                case 1: if (message.string().equals(id)) same++; break;
+                case 3: if (message.string().equals(list)) same++; break;
+                case 4: name = message.string(); break;
+                case 5: details = message.string(); break;
+                case 12: if (message.string().equals(user)) same++; break;
+                case 21:
+                    String[] parts = {"", "", ""};
+                    for (Proto much = message.message(); much.next(); ) parts[much.field - 1] = much.string();
+                    quantity = String.join("|", parts);
+                    if (parts[2].isEmpty()) wrong.add("A quantity without its words: " + name);
+                    break;
+                default: wrong.add("Item " + message.field);
+            }
+        }
+        if (same != 3 || name.isEmpty()) wrong.add("Not the same item, list or user: " + name);
+        return name + " [" + quantity + "] (" + details + ")";
+    }
+
+    /** An id the client made: as long as AnyList's own, and never the same twice. */
+    static void made(String id) {
+        if (!id.matches("[0-9a-f]{32}") || !ids.add(id)) wrong.add("An id: " + id);
     }
 
     /** Opening a recipe, a search and the plan share one answer for a minute, and it is asked for again after that. */
@@ -624,11 +820,15 @@ public final class AnyListTest {
             reply(exchange, 200, "application/json", "{\"access_token\":\"A2\",\"refresh_token\":\"R2\"}");
             return;
         }
+        if (exchange.getRequestHeaders().getFirst("X-AnyLeaf-Client-Identifier") == null) wrong.add("No client id: " + flavor);
+        if ("/data/shopping-lists/update".equals(path)) {
+            update(flavor, exchange, body, access);
+            return;
+        }
         if (!"/data/user-data/get".equals(path)) {
             reply(exchange, 404, "text/plain", "none");
             return;
         }
-        if (exchange.getRequestHeaders().getFirst("X-AnyLeaf-Client-Identifier") == null) wrong.add("No client id: " + flavor);
         if (body.length != 0) wrong.add("A body with the data request: " + body.length);
         data[0]++;
         if ("locked".equals(flavor)) {
@@ -656,6 +856,12 @@ public final class AnyListTest {
                     // It has read what it takes.
                 }
                 return;
+            case "nolists":
+                if (data[0] == 1) {
+                    reply(exchange, 200, "application/x-protobuf", new Enc().msg(1, new Enc().str(5, "gone")).bytes());
+                    return;
+                }
+                // There are some now.
             default: reply(exchange, 200, "application/x-protobuf", account());
         }
     }

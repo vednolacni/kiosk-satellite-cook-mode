@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.vednolacni.cookmode;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * A reader for protocol buffer messages, just enough for the few messages AnyList's sync answer holds. A field it was
- * not asked for is skipped, as protocol buffers ask of every reader, and a field that holds another kind of value than
- * the one asked for reads as empty, so a message that grew or changed a field never breaks the ones around it. Bytes
- * that are no message at all throw IllegalArgumentException.
+ * A reader for protocol buffer messages, just enough for the few messages AnyList's sync answer holds, and a small writer
+ * for the one that goes to AnyList, an item for a shopping list. A field the reader was not asked for is skipped, as
+ * protocol buffers ask of every reader, and a field that holds another kind of value than the one asked for reads as
+ * empty, so a message that grew or changed a field never breaks the ones around it. Bytes that are no message at all
+ * throw IllegalArgumentException.
  *
  * <p>Use is a loop: {@code while (message.next()) switch (message.field) { case 1: id = message.string(); break; }}.
  * A value never read is skipped by the next call to next(), so a case need not name fields it has no use for.
@@ -132,5 +134,36 @@ final class Proto {
             if ((b & 0x80) == 0) return value;
         }
         throw new IllegalArgumentException("Bad number");
+    }
+
+    /** Writes a message of text fields and of other messages, which is all that the plugin sends. */
+    static final class Writer {
+        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        /** A text field. An empty one is left out, and reads the same. */
+        Writer string(int field, String text) {
+            return text.isEmpty() ? this : field(field, text.getBytes(StandardCharsets.UTF_8));
+        }
+
+        Writer message(int field, Writer message) {
+            return field(field, message.bytes());
+        }
+
+        byte[] bytes() {
+            return out.toByteArray();
+        }
+
+        private Writer field(int field, byte[] value) {
+            varint(field << 3 | LENGTH);
+            varint(value.length);
+            out.write(value, 0, value.length);
+            return this;
+        }
+
+        private void varint(int value) {
+            int rest = value;
+            for (; (rest & ~0x7F) != 0; rest >>>= 7) out.write(rest & 0x7F | 0x80);
+            out.write(rest);
+        }
     }
 }

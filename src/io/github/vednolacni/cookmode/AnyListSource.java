@@ -27,15 +27,16 @@ import javax.net.ssl.SSLException;
  * AnyList, which has no API of its own that it publishes: this is the one its own apps use, as the community's clients
  * have learned it. Nothing of any of them is in here, only what each says about the wire. An account signs in with its
  * email and password for an access token and a refresh token, which go to AnyList's own address only. The whole account
- * then comes in one protocol buffer answer: shopping lists, recipes and the meal plan. The source reads only the recipes
- * and the plan from it, keeps them for a minute so that opening a recipe, searching and the plan share one answer, and
- * asks again after that.
+ * then comes in one protocol buffer answer: shopping lists, recipes and the meal plan. The source reads the recipes, the
+ * plan and what the lists are called from it, keeps them for a minute so that opening a recipe, searching and the plan
+ * share one answer, and asks again after that.
  *
  * <p>AnyList's ways stay here. It is one cloud server, so there is no address to set. A recipe keeps its ingredients as
  * lines of free text with a quantity such as "1 1/2 cups", which is read into an amount and a unit where it can be, and
  * is a list of its own, not part of the steps. Its steps are plain text, and its times are seconds. The meal plan is the
- * account's own, with a label for each meal, such as Dinner, that has a color and no time. AnyList keeps no cook log,
- * and nothing of it can be changed from here, since the plugin sends no write. No message carries the password or a token.
+ * account's own, with a label for each meal, such as Dinner, that has a color and no time. AnyList keeps no cook log.
+ * The plugin writes one thing to an account, new items for a shopping list, and never changes or removes what is there.
+ * No message carries the password or a token.
  */
 final class AnyListSource implements RecipeSource {
     /** AnyList's address, where its apps and the plugin go. */
@@ -132,6 +133,8 @@ final class AnyListSource implements RecipeSource {
 
     /** What one answer holds of the account. */
     static final class Data {
+        /** The shopping lists, in the order that the account keeps them. */
+        final List<ShoppingList> lists = new ArrayList<>();
         final Map<String, Stored> recipes = new LinkedHashMap<>();
         final Map<String, Label> labels = new HashMap<>();
         final List<Event> events = new ArrayList<>();
@@ -148,6 +151,8 @@ final class AnyListSource implements RecipeSource {
     private static final class Session {
         String accessToken = "";
         String refreshToken = "";
+        /** Who signed in, as AnyList's apps say with what they add. */
+        String userId = "";
         Data data;
         long fetched;
         /** When the sign-in may be tried again after a refusal, on the steady clock, or 0 when it is not barred. */
@@ -206,33 +211,39 @@ final class AnyListSource implements RecipeSource {
         return new AnyListSource(base, email, password, new Http(), steadyMillis, session);
     }
 
-    /** The account's whole data, signing in first and again when the token has expired. */
+    /** The account's whole data. */
     private byte[] account() throws SourceException {
+        return ask("/data/user-data/get", null, new byte[0], "the request for the account's data");
+    }
+
+    /** A request for the account, signing in first and again when the token has expired. */
+    private byte[] ask(String path, String type, byte[] sent, String what) throws SourceException {
         if (session.accessToken.isEmpty()) login();
-        Http.Response response = download();
+        Http.Response response = signed(path, type, sent);
         if (response.status == 401) {
             refresh();
-            response = download();
+            response = signed(path, type, sent);
         }
         // Signed in a moment ago, so this is not the password.
         if (response.status == 401 || response.status == 403) {
-            throw new SourceException(SourceException.Kind.SERVER, "AnyList signed in, but refused the request for the account's data (HTTP " + response.status + ").");
+            throw new SourceException(SourceException.Kind.SERVER, "AnyList signed in, but refused " + what + " (HTTP " + response.status + ").");
         }
         if (!response.ok()) throw failed(response);
         byte[] body = response.body;
         // A page, not a protocol buffer: a login page or another server in front of AnyList.
-        if (body.length > 0 && (body[0] == '<' || body[0] == '{')) {
+        if (body.length > 0 && body[0] == '<') {
             throw new SourceException(SourceException.Kind.NOT_API, "The address answered with a web page, not AnyList's data. Check that nothing sits between this tablet and AnyList.");
         }
         return body;
     }
 
-    private Http.Response download() throws SourceException {
+    private Http.Response signed(String path, String type, byte[] sent) throws SourceException {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("X-AnyLeaf-API-Version", API_VERSION);
         headers.put("X-AnyLeaf-Client-Identifier", clientId);
         headers.put("Authorization", "Bearer " + session.accessToken);
-        return send("POST", "/data/user-data/get", headers, new byte[0], LIMIT);
+        if (type != null) headers.put("Content-Type", type);
+        return send("POST", path, headers, sent, LIMIT);
     }
 
     /** Sign in with the email and password, for new tokens. */
@@ -275,10 +286,13 @@ final class AnyListSource implements RecipeSource {
         if (access.isEmpty()) throw new SourceException(SourceException.Kind.PARSE, "AnyList signed in, but sent no access token.");
         session.accessToken = access;
         session.refreshToken = refresh;
+        // Only a sign-in says it.
+        String user = Json.text(tokens.get("user_id")).trim();
+        if (!user.isEmpty()) session.userId = user;
     }
 
     private Http.Response form(String path, String... pairs) throws SourceException {
-        String boundary = "cookmode" + UUID.randomUUID().toString().replace("-", "");
+        String boundary = "cookmode" + newId();
         StringBuilder body = new StringBuilder();
         for (int i = 0; i < pairs.length; i += 2) {
             body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"").append(pairs[i]).append("\"\r\n\r\n").append(pairs[i + 1]).append("\r\n");
@@ -289,6 +303,11 @@ final class AnyListSource implements RecipeSource {
         headers.put("Accept", "application/json");
         headers.put("Content-Type", "multipart/form-data; boundary=" + boundary);
         return send("POST", path, headers, body.toString().getBytes(StandardCharsets.UTF_8), SMALL);
+    }
+
+    /** An id as AnyList's apps make them. */
+    private static String newId() {
+        return UUID.randomUUID().toString().replace("-", "");
     }
 
     private Http.Response send(String method, String path, Map<String, String> headers, byte[] body, int limit) throws SourceException {
@@ -321,12 +340,14 @@ final class AnyListSource implements RecipeSource {
 
     // Reading the answer.
 
-    /** What a sync answer holds of the account: its recipes, and the meal plan with its labels. Anything else in it is passed over. */
+    /** What a sync answer holds of the account: its shopping lists' names, its recipes, and the meal plan with its labels. Anything else in it is passed over. */
     static Data parse(byte[] answer) {
         Data data = new Data();
         Proto user = new Proto(answer);
         while (user.next()) {
-            if (user.field == 3) {
+            if (user.field == 1) {
+                lists(user.message(), data.lists);
+            } else if (user.field == 3) {
                 Proto recipes = user.message();
                 while (recipes.next()) {
                     if (recipes.field != 3) continue;
@@ -361,6 +382,40 @@ final class AnyListSource implements RecipeSource {
             }
         }
         return data;
+    }
+
+    private static void lists(Proto message, List<ShoppingList> lists) {
+        Map<String, ShoppingList> named = new LinkedHashMap<>();
+        List<String> order = new ArrayList<>();
+        while (message.next()) {
+            switch (message.field) {
+                // As new or as changed, by what the one who asks has already, which is nothing here.
+                case 1:
+                case 2:
+                    ShoppingList list = list(message.message());
+                    if (!list.id.isEmpty()) named.put(list.id, list);
+                    break;
+                case 5: order.add(message.string().trim()); break;
+                default:
+            }
+        }
+        for (String id : order) {
+            ShoppingList list = named.remove(id);
+            if (list != null) lists.add(list);
+        }
+        lists.addAll(named.values());
+    }
+
+    private static ShoppingList list(Proto message) {
+        String id = "", name = "";
+        while (message.next()) {
+            switch (message.field) {
+                case 1: id = message.string().trim(); break;
+                case 3: name = message.string().trim(); break;
+                default:
+            }
+        }
+        return new ShoppingList(id, name);
     }
 
     private static Stored recipe(Proto message) {
@@ -550,13 +605,18 @@ final class AnyListSource implements RecipeSource {
         return MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
-    @Override
-    public Recipe recipe(String id) throws SourceException {
+    private Stored stored(String id) throws SourceException {
         String key = id == null ? "" : id.trim();
         Stored stored = fetch(false).recipes.get(key);
         // A recipe added a moment ago is not in what was kept, but one that is simply gone must not bring the whole account each time it is asked for.
-        if (stored == null && recent()) stored = fetch(true).recipes.get(key);
+        if (stored == null && settled()) stored = fetch(true).recipes.get(key);
         if (stored == null) throw new SourceException(SourceException.Kind.NOT_FOUND, "AnyList has no recipe " + key + ".");
+        return stored;
+    }
+
+    @Override
+    public Recipe recipe(String id) throws SourceException {
+        Stored stored = stored(id);
         List<Recipe.Step> steps = new ArrayList<>();
         for (String step : stored.steps) {
             String text = step.trim();
@@ -576,8 +636,8 @@ final class AnyListSource implements RecipeSource {
         return new Recipe(stored.id, stored.name, stored.note, image(stored), servings, servingsText(stored.servings), working, 0, "", source, steps, list);
     }
 
-    /** Whether what was kept is old enough that a recipe missing from it may have been added since. */
-    private boolean recent() {
+    /** Whether what was kept is old enough that a recipe or a list missing from it may have been added since. */
+    private boolean settled() {
         synchronized (session) {
             return session.data != null && steadyMillis.getAsLong() - session.fetched >= SETTLE_MS;
         }
@@ -671,9 +731,78 @@ final class AnyListSource implements RecipeSource {
         return rest;
     }
 
+    // Shopping lists.
+
+    @Override
+    public List<ShoppingList> shoppingLists() throws SourceException {
+        List<ShoppingList> lists = fetch(false).lists;
+        return lists.isEmpty() && settled() ? fetch(true).lists : lists;
+    }
+
+    /** The plugin puts items on a list, and leaves which lists there are to the account. */
+    @Override
+    public ShoppingList newShoppingList(String name) throws SourceException {
+        throw new SourceException(SourceException.Kind.NOT_FOUND, "Your AnyList account has no shopping list. Make one in AnyList first.");
+    }
+
+    /** An item is known by its name. */
+    @Override
+    public boolean takes(Recipe.Ingredient line) {
+        return !line.food(1).isEmpty();
+    }
+
+    /**
+     * Each food goes as a new item of its own, as AnyList's apps send what somebody types: one request for one item. What
+     * is on the list already is neither read nor changed.
+     */
+    @Override
+    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+        Stored stored = stored(recipeId);
+        boolean there = false;
+        for (ShoppingList each : shoppingLists()) there |= each.id.equals(list);
+        if (!there) throw new SourceException(SourceException.Kind.NOT_FOUND, "AnyList no longer has that shopping list.");
+        double own = servings(stored);
+        double factor = own > 0 && servings > 0 ? servings / own : 1;
+        List<Recipe.Ingredient> left = new ArrayList<>(without);
+        List<Recipe.Ingredient> lines = new ArrayList<>();
+        for (Line kept : stored.lines) {
+            Recipe.Ingredient line = ingredient(kept);
+            if (line != null && !line.header && !line.takeFrom(left) && takes(line)) lines.add(line);
+        }
+        for (ShoppingItem item : ShoppingItem.of(lines)) {
+            add(list, item, factor);
+            went.addAll(item.lines);
+        }
+    }
+
+    /** One new item. AnyList itself finds the category for one that comes without, by its name. */
+    private void add(String list, ShoppingItem item, double factor) throws SourceException {
+        String id = newId();
+        List<String> amounts = new ArrayList<>();
+        Proto.Writer quantity = new Proto.Writer();
+        for (Recipe.Ingredient sum : item.sums) {
+            if (!sum.hasAmount()) continue;
+            // The apps show the words, and count with the amount and the unit where there is only one of each.
+            if (item.sums.size() == 1) quantity.string(1, Amounts.digits(sum.amount * factor, false)).string(2, sum.unit);
+            amounts.add(sum.measure(factor, Language.ENGLISH));
+        }
+        quantity.string(3, String.join(", ", amounts));
+        synchronized (session) {
+            Proto.Writer added = new Proto.Writer().string(1, id).string(3, list).string(4, item.food()).string(5, String.join(", ", item.notes())).string(12, session.userId);
+            if (!amounts.isEmpty()) added.message(21, quantity);
+            Proto.Writer change = new Proto.Writer().message(1, new Proto.Writer().string(1, newId()).string(2, "add-shopping-list-item").string(3, session.userId))
+                .string(2, list).string(3, id).message(6, added);
+            // A form with one part of bytes, which Latin-1 leaves as they are.
+            String boundary = "cookmode" + newId();
+            String form = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"operations\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+                + new String(new Proto.Writer().message(1, change).bytes(), StandardCharsets.ISO_8859_1) + "\r\n--" + boundary + "--\r\n";
+            ask("/data/shopping-lists/update", "multipart/form-data; boundary=" + boundary, form.getBytes(StandardCharsets.ISO_8859_1), "to add to the shopping list");
+        }
+    }
+
     @Override
     public void viewed(String recipeId) {
-        // AnyList keeps no list of what was viewed, and the plugin changes nothing in an account.
+        // AnyList keeps no list of what was viewed.
     }
 
     @Override

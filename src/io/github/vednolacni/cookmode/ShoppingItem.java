@@ -10,16 +10,17 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * One item for a to-do list in Home Assistant: a food of a recipe, from every line that names it. A list whose items have
- * a description gets the food by its plain name, which reads the same whichever recipe it is for, and how much of it
- * beside that. Any other list gets it all in one text. Amounts are in digits, 1.5 rather than 1½, since the shopping
- * apps behind some of these lists read them.
+ * One item for a shopping list that takes them one by one, as the to-do lists in Home Assistant and AnyList's do: a food
+ * of a recipe, from every line that names it. A list whose items have a description gets the food by its plain name,
+ * which reads the same whichever recipe it is for, and how much of it beside that. Any other list gets it all in one
+ * text. Amounts for Home Assistant are in digits, 1.5 rather than 1½, since the shopping apps behind some of these lists
+ * read them.
  */
 final class ShoppingItem {
     /** The lines it stands for, in the recipe's order. */
     final List<Recipe.Ingredient> lines = new ArrayList<>();
     /** The same with the amounts of one unit in one. */
-    private final List<Recipe.Ingredient> sums = new ArrayList<>();
+    final List<Recipe.Ingredient> sums = new ArrayList<>();
 
     private ShoppingItem() {}
 
@@ -79,7 +80,7 @@ final class ShoppingItem {
     }
 
     /** What the lines note, each once. The note of a line that names no food is what stands for the food already. */
-    private List<String> notes() {
+    List<String> notes() {
         Set<String> notes = new LinkedHashSet<>();
         for (Recipe.Ingredient line : lines) if (!line.food.trim().isEmpty()) notes.add(line.note.trim());
         notes.remove("");
