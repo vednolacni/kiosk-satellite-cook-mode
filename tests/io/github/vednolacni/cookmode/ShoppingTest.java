@@ -565,6 +565,15 @@ public final class ShoppingTest {
         assert state() == Shopping.State.REST : state();
         source.recipe = of("7", flour, eggs, line(1, "l", "milk", "", ""));
         source.halfway = null;
+        // Called off when it asks for the list, it is still so.
+        RecipeSource.ShoppingList market = new RecipeSource.ShoppingList("b", "Market");
+        source.lists.add(market);
+        cook.shop();
+        net.runAll();
+        assert ui.model.choices.size() == 2;
+        cook.confirm(false);
+        assert state() == Shopping.State.REST : state();
+        source.lists.remove(market);
         cook.changeServings(1);
         cook.shop();
         assert ui.model.confirm == null && state() == Shopping.State.BUSY : state();
@@ -658,6 +667,39 @@ public final class ShoppingTest {
         cook.refresh();
         net.runAll();
         assert source.calls.subList(3, 5).equals(took("lists", "shop 7 for 4.0 on a without nothing")) && state() == Shopping.State.DONE : source.calls;
+
+        // It fails, and the next try is called off when it asks for the list. So the banner is still right, and Try again still works.
+        open(settings("Mealie", ""), CookTest.recipe());
+        source.lists.addAll(Arrays.asList(groceries, market));
+        cook.shop();
+        net.runAll();
+        cook.choose(market);
+        source.fail = new RecipeSource.SourceException(RecipeSource.SourceException.Kind.SERVER, "Mealie answered 500.");
+        net.runAll();
+        source.fail = null;
+        cook.shop();
+        net.runAll();
+        assert ui.model.choices.size() == 2;
+        cook.confirm(false);
+        assert ui.model.banner != null && state() == Shopping.State.ADD : state();
+        source.calls.clear();
+        cook.refresh();
+        net.runAll();
+        assert source.calls.equals(took("shop 7 for 4.0 on b without nothing")) && state() == Shopping.State.DONE && ui.model.banner == null : source.calls;
+
+        // Try again while the button's own try is under way is no second one.
+        open(settings("Mealie", ""), CookTest.recipe());
+        source.lists.add(groceries);
+        source.fail = new RecipeSource.SourceException(RecipeSource.SourceException.Kind.SERVER, "Mealie answered 500.");
+        cook.shop();
+        net.runAll();
+        assert ui.model.banner != null;
+        source.fail = null;
+        source.calls.clear();
+        cook.shop();
+        cook.refresh();
+        net.runAll();
+        assert source.calls.equals(took("lists", "shop 7 for 4.0 on a without nothing")) && state() == Shopping.State.DONE && ui.model.banner == null : source.calls;
 
         // By the time the lists are here the cook has gone on, and is asked there.
         open(settings("Mealie", ""), CookTest.recipe());

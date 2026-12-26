@@ -213,7 +213,7 @@ final class Shopping {
         begin(again);
     }
 
-    /** Whether something did not go on the list, and nobody has tried that recipe again. */
+    /** Whether something did not go on the list, and has not since. */
     boolean failed() {
         return failed != null;
     }
@@ -224,7 +224,6 @@ final class Shopping {
     }
 
     private void begin(Errand errand) {
-        if (failed != null && failed.recipe.id.equals(errand.recipe.id)) failed = null;
         running.put(errand.recipe.id, errand);
         if (settings.todoList.isEmpty()) send(errand);
         else goOn(errand);
@@ -236,6 +235,8 @@ final class Shopping {
 
     private void finish(Errand errand) {
         running.remove(errand.recipe.id);
+        // Not before, since the next try can be called off when it asks for the list.
+        if (failed != null && failed.recipe.id.equals(errand.recipe.id)) failed = null;
         owner.done();
         owner.changed();
     }
