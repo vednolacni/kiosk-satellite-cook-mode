@@ -85,6 +85,7 @@ The tests in `tests/` are plain Java with `assert` and no framework. Each suite 
 | Requests: headers, limits and redirects | `HttpTest` |
 | Timers | `TimersTest` |
 | The kiosk's timers | `KioskTimersTest`, against a stand-in kiosk and Home Assistant that can be slow, away, or start anew |
+| The shopping list | `ShoppingTest`, against a stand-in kiosk, Home Assistant and recipe app |
 | What a recipe app sends and how it is read | `TandoorTest`, `NorishTest`, `MealieTest`, `AnyListTest`, each against a stand-in server on `127.0.0.1` |
 | What the plugin does: pages, commands, the saved session | `CookTest` |
 | Settings, commands and triggers | `ManifestTest` |

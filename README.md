@@ -71,12 +71,17 @@ Make it yours:
 | ![The timer sheet with three timers: the one of a step, one for rice that was set by voice, and one for the laundry from the kiosk in the utility room](docs/images/timers-by-voice.png) | ![A step of a pancake recipe: its words with a timer in them, and beside them a photo of the finished stack with berries](docs/images/step-photo.png) |
 | The kiosk's timers join the recipe's, once you turn it on | With Mealie, a step shows the photos uploaded into it |
 
+| On the shopping list in one tap | Cookbooks from Mealie |
+| :---: | :---: |
+| ![A recipe with two of its ingredients ticked off, and beside their title a button that adds the rest to the shopping list](docs/images/shopping.png) | ![The first page with a chip for each cookbook above the recipes, and the one for Sunday lunch chosen](docs/images/cookbooks.png) |
+| On a list in Home Assistant or Mealie's own, without what you ticked off | A chip for each above the recipes, and a search looks inside the one you choose |
+
 Also built in:
 
 - 🧭 **A view in Compass**, beside Calendar and To-do. Gestures, buttons and cards bring it up there.
 - 👏 **Hands-free.** Claps, corner taps and raised fingers can turn the step, start its timer or stop the alarm.
 - 🔊 **Read aloud**, by the tablet's voice or Home Assistant's.
-- 🏠 **Home Assistant.** Buttons that open the panel, and sensors for the recipe, the step and the timers.
+- 🏠 **Home Assistant.** Buttons that open the panel, sensors for the recipe, the step and the timers, and its to-do lists for the shopping.
 - 📖 **The cook log.** A finished meal can go to Tandoor's cook log, or make today the last made day in Mealie.
 - 💾 **It remembers** the step and the timers, over a closed panel and over a restart.
 - 💡 **The screen stays on** while you cook, and rests once you have left.
@@ -89,8 +94,10 @@ All of it in more words:
 
 - **Today's meal, one tap away.** The first page shows today's meals from the meal plan, then the next days. A tap lands on exactly that recipe. The **Cook today's meal** action goes there without any tap, from a gesture or from Home Assistant.
 - **No meal plan needed.** Every recipe is on the same page, with a search and the recently opened ones: the newest with Norish and AnyList, the recently made with Mealie. The search has its own keys, so it works on a kiosk with no Android keyboard. They go by the panel's language: with Č, Š and Ž in English and Slovenian, AZERTY in French, and QWERTZ with Ä, Ö, Ü and ß in German. A household that never plans can turn **Show the meal plan** off, and the recipes take the whole page.
+- **Mealie's cookbooks, and names first.** Each cookbook of your household has a chip above the recipes, in the order Mealie has them. A search looks inside the one you chose, and when it finds nothing there, one tap looks in every recipe. The recipes with every word of the search in their name come first, before the others Mealie finds.
 - **Pictures.** Recipes and meals show their photos, loaded at the size they are shown so an old tablet copes. With Mealie a step shows the photos uploaded into it, each one whole: beside the step's words on a tablet lying down, under them on one standing up.
 - **A recipe before you start.** Its photo, times, ingredients to tick off, and servings that rescale every amount, including the amounts inside the steps. Chips warn of what is worth planning around: an overnight rest, a long wait, the oven's temperature.
+- **On the shopping list in one tap.** A button beside the ingredients puts them on a to-do list in Home Assistant, whichever app the recipe is from, or on Mealie's own shopping list, for the servings you chose. What you tick off stays off the list, and so does what Tandoor or Mealie says you have on hand. For a day the panel knows what went there, so a second tap asks before it buys anything twice. [Shopping list](https://github.com/vednolacni/kiosk-satellite-cook-mode#guides) under Guides says how to set it up.
 - **One big step at a time.** The text grows to fill the screen for a short step and shrinks for a long one, within the size you choose, with the steps around it fading away. Swipe in any direction or press Next. In Compass a swipe is Compass's, so there Next turns the step. Long imported steps split into paragraphs. Each step shows its own ingredients, with Mealie the ones linked to it in the recipe's editor, while AnyList links none. The list button opens all of them beside the step, to tick off as you go, and they stay open from step to step.
 - **Or every step on one page.** With **Show the steps** set to **All on one page**, the steps stand in a list beside the ingredients. A touch folds a step to its number once it is done, and another opens it again. **Next step** folds the one at hand, which alone has a colored number, and brings the next into view. On a screen too narrow for both, such as a smaller tablet standing up, the list button puts the ingredients in the steps' place, and each step says which of them it takes.
 - **Honest amounts.** The amounts the recipe app knows scale: Tandoor's, also inside the steps, Norish's ingredient list with each step's share of it, Mealie's with the lines each step names, and AnyList's, except a range or words. A number simply typed into a step stays as written, so with changed servings the step says for how many servings its words were written.
@@ -282,6 +289,8 @@ Opening one recipe can also say it is private and not shared with the token's us
 | | Record the meal in Tandoor or Mealie | Ask, Always or Never. Tandoor adds the meal to its cook log, and Never also keeps opened recipes out of its recently viewed list. Mealie makes today the recipe's last made day. Not with Norish or AnyList, which keep none. |
 | | Language | Auto, English, Slovenščina, Français or Deutsch. Auto follows the tablet's language. The settings page itself stays in English. |
 | | Look | Kiosk Satellite, or Warm kitchen for a cream or deep brown ground and a herb green, after Norish's look. The timer card over the dashboard keeps the kiosk's colors. |
+| Shopping list | Home Assistant to-do list | Where a button on a recipe's page puts the ingredients. Empty means no button, or with Mealie its own list. The guide to the shopping list below says more. |
+| | Use Mealie's shopping list | Shown only with Mealie, and on by default. A Home Assistant list chosen above is used instead. |
 | Timers | Timer sound | Alarm tone, Beeps or Silent. A tablet with no alarm tone beeps. |
 | | Sound stream | Which of the tablet's volumes it follows, Alarm or Media. |
 | | Ring for at most | The sound stops after this long, 1 to 10 minutes. The timer stays on the screen. |
@@ -332,6 +341,33 @@ With ESPHome entities on, the plugin adds:
 So an automation can dim the kitchen light when a timer rings, or show today's meals on a dashboard, with no recipe app integration in Home Assistant.
 
 **Kiosk Mode's** exit gesture of several fast taps counts taps anywhere, also on the search keys, so fast typing can trigger it. Its variant that holds the last tap avoids this. The servings and timer buttons repeat while held, so they need no fast taps.
+
+</details>
+
+<details>
+<summary><b>Shopping list</b>: a recipe's ingredients in Home Assistant or Mealie</summary>
+
+A recipe's page can have a button beside the ingredients that puts them on a shopping list, for the servings you chose. Tick off what you have, and only the rest goes there.
+
+**On a to-do list in Home Assistant,** with any of the recipe apps:
+
+1. On the kiosk, enter Home Assistant's address and a token under **Settings > Home Assistant**, unless they are there already.
+2. In Cook Mode's settings, choose the list under **Home Assistant to-do list**.
+3. Open a recipe and tap **Add to shopping list**.
+
+Every to-do list that takes new items will do: Home Assistant's own Shopping List and Local to-do, Bring! or Todoist, and the recipe app's own list where an integration brings it into Home Assistant, as Mealie's does and community ones for Tandoor, Norish and AnyList do.
+
+A food that several lines name is one item, with its amounts added up. Where a list keeps a description beside each item, the item is the food, such as `flour`, and the description says how much, such as `200 g, sifted`. Elsewhere it is all in one, `200 g flour, sifted`. The [Tandoor integration](https://github.com/FragForward/ha-tandoor) needs its option **Amount and unit in the description** turned on, or it takes the unit for a part of the food's name.
+
+**On Mealie's own list,** there is nothing to set up. With several lists the button asks which one, and with none it makes one. Mealie adds the amounts to what waits on the list already. To have no button, turn off **Use Mealie's shopping list**.
+
+**Good to know:**
+
+- What Tandoor or Mealie has as on hand stays off either list, and so do the foods that Tandoor ignores when shopping.
+- Once everything is there, the button says **On the shopping list**, for a day or until the kiosk restarts. Another tap asks before it adds it all again. Changing the servings afterwards changes nothing on the list.
+- When something does not get there, the panel says so and the plugin's page says why. **Try again** goes on with what is missing. If the answer only came too late, one item may then be there twice, or in Mealie the recipe.
+
+This is new and has yet to be tried on a tablet. If something is wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
 
 </details>
 
@@ -397,15 +433,16 @@ The **Install in Kiosk Satellite** button does the same in your kiosk's remote a
 
 ## Where data goes
 
-Cook Mode talks to your own recipe server, with your token or key, or to AnyList, with your email and password, and loads the pictures from wherever your recipe app keeps them. Home Assistant gets the words of a step only if you choose its voice, the recipe and the step only if you turn ESPHome entities on, and the timers only with those or with **Use the kiosk's timers**. Nothing goes anywhere else, and there is no telemetry.
+Cook Mode talks to your own recipe server, with your token or key, or to AnyList, with your email and password, and loads the pictures from wherever your recipe app keeps them. Home Assistant gets the words of a step only if you choose its voice, the recipe and the step only if you turn ESPHome entities on, the timers only with those or with **Use the kiosk's timers**, and a recipe's ingredients only when you put them on one of its lists. Nothing goes anywhere else, and there is no telemetry.
 
 <details>
 <summary><b>What goes where, exactly</b></summary>
 
-- **Your recipe server.** The plugin calls the address in **Server address** with your token or key, to read the meal plan and recipes and, unless **Record the meal in Tandoor or Mealie** is **Never**, to record with Tandoor what you opened and cooked, and with Mealie the day a recipe was last made. Mealie passes that on to the household's notifiers and webhooks, as it does when the day is set in its own app, so a notifier or an automation listening for it hears of each meal recorded here. Norish's health check and Mealie's version, which Test connection asks first, get no key or token. The token or key never goes to any other host: a redirect to another host is not followed, nor to another port unless it goes from http up to https on the same host, nor from https back to http, and a next-page link from another host is rewritten to your server. With Fleet Management, Kiosk Satellite copies it to other kiosks only if a profile includes **Plugin secrets**. Plugin settings are not part of a configuration export, so a replaced tablet needs it again.
+- **Your recipe server.** The plugin calls the address in **Server address** with your token or key, to read the meal plan and recipes and, unless **Record the meal in Tandoor or Mealie** is **Never**, to record with Tandoor what you opened and cooked, and with Mealie the day a recipe was last made. Mealie passes that on to the household's notifiers and webhooks, as it does when the day is set in its own app, so a notifier or an automation listening for it hears of each meal recorded here. When you put a recipe on Mealie's shopping list, the plugin sends the recipe and the servings there, or only the lines you want, makes a list when there is none, and Mealie passes that on in the same way. Norish's health check and Mealie's version, which Test connection asks first, get no key or token. The token or key never goes to any other host: a redirect to another host is not followed, nor to another port unless it goes from http up to https on the same host, nor from https back to http, and a next-page link from another host is rewritten to your server. With Fleet Management, Kiosk Satellite copies it to other kiosks only if a profile includes **Plugin secrets**. Plugin settings are not part of a configuration export, so a replaced tablet needs it again.
 - **AnyList.** With AnyList the plugin signs in at `www.anylist.com` with your email and password, over https, and keeps the password as a Kiosk Satellite secret and the tokens AnyList sends back only in memory. It then asks for the account's data, which holds your shopping lists too, though only the recipes and the meal plan are read, and keeps the answer for a minute. Nothing is written to the account. A password AnyList refuses is not sent again for ten minutes, except by Test connection. Its pictures load from `photos.anylist.com`, which are public, so nothing goes with them, and the password and tokens go to no other host.
 - **Pictures.** They load from wherever the app says they are, which can be S3 storage if you set that up in Tandoor. Each is fetched once and kept in a folder of Kiosk Satellite's cache on the tablet, at most 48 MB unless the pictures the panel shows take more, which Android may empty. Tandoor's signed S3 links change with every answer, so those are fetched each time and not kept. One the server says does not exist is not asked for again for a quarter of an hour, and one the tablet cannot show, such as AVIF before Android 12 or one over 8 MB, not until the plugin starts again. Tandoor's media is public, so the token is not sent with them. Norish's pictures need the key, so it goes with the pictures on your Norish server, under its base path, and with no others. While Norish has asked the plugin to wait, the pictures the tablet does not have yet wait too. Mealie's pictures are public, so the token is not sent with them. A replaced picture in Mealie keeps its address, so the plugin names each one by the key Mealie gives it, after a `#` that never reaches the server, and fetches a new picture once more. The photos in a Mealie step are files of a recipe on your Mealie server, and only those are fetched, whatever address the step's words give for them: a picture a step links from anywhere else is neither fetched nor shown. They are named by when the recipe was last saved, after the same `#`, so they are fetched again after the recipe changes.
 - **Home Assistant.** Only with the Home Assistant voice: the text of a step or the ingredient list goes through Kiosk Satellite's own connection to the kiosk's announce action, and on to whichever text-to-speech engine you chose, which may be a cloud service. The plugin never sees your Home Assistant token.
+- **A to-do list in Home Assistant.** With one chosen, a tap on **Add to shopping list** sends the ingredients to it, one at a time and through Kiosk Satellite's own connection, and on to whatever keeps the list, which may be a cloud service such as Bring!. Before that the plugin asks Kiosk Satellite what the list can do. It does not read what is on it. What went to a list, here or in Mealie, is kept in memory for a day and not on the tablet.
 - **ESPHome entities.** With them on, the recipe, the step, the timers and today's meals go to Home Assistant.
 - **The kiosk's timers.** With **Use the kiosk's timers** on, the name and length of each timer started here, such as "Step 3 · 20 minutes", go to Home Assistant, which holds the kiosk's timers, and to the kiosks that this one shares its timers with.
 - **Cards on a native dashboard.** What the cards show goes to Kiosk Satellite on the same tablet: the meals of the days ahead, the recipe and step being cooked and the timers. Kiosk Satellite keeps it only while the plugin runs. A meal's picture is loaded by Kiosk Satellite itself, from the address the recipe app gave, with no token or key sent along. An address that needs the key, as Norish's do, is never given to a card.
