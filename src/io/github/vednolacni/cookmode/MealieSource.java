@@ -837,7 +837,7 @@ final class MealieSource implements RecipeSource {
      * its server sees to.
      */
     @Override
-    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, Basket went) throws SourceException {
         String uuid = id(recipeId);
         if (list == null || !ID.matcher(list).matches()) throw noList();
         Map<String, Object> recipe = Json.object(call("GET", "/api/recipes/" + uuid, null, true, true));
@@ -874,7 +874,7 @@ final class MealieSource implements RecipeSource {
         // Mealie answers with the whole list, which nobody needs here and which can be long.
         String text = response.text().trim();
         if (!response.ok() || !(text.isEmpty() || text.startsWith("{") || text.startsWith("["))) answer(response, "POST", place, false);
-        went.addAll(lines);
+        went.add(lines);
     }
 
     /**

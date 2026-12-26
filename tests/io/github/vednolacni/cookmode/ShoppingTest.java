@@ -125,6 +125,7 @@ public final class ShoppingTest {
         onHand();
         ownList();
         oneByOne();
+        anotherWay();
         noPlace();
         changedRecipe();
         whichList();
@@ -543,6 +544,52 @@ public final class ShoppingTest {
         cook.refresh();
         net.runAll();
         assert last(source.calls).equals("shop 7 for 2.0 on a without flour") && state() == Shopping.State.DONE : source.calls + " " + state();
+
+        // All that is in hand went, and what failed is something that the recipe got in the app since. So the button is about that, and not about all of it once more.
+        Recipe.Ingredient flour = line(200, "g", "flour", "", "");
+        open(settings("Norish", ""), of("7", flour, eggs));
+        source.lists.add(RecipeSource.ShoppingList.ONLY);
+        source.recipe = of("7", flour, eggs, line(1, "l", "milk", "", ""));
+        source.halfway = limit;
+        source.goBefore = 2;
+        cook.shop();
+        net.runAll();
+        assert state() == Shopping.State.REST && ui.model.banner != null : state();
+        // Another recipe has nothing to do with that.
+        source.recipe = of("8", flour);
+        openAgain("8");
+        cook.toggle(flour);
+        assert state() == Shopping.State.ON_HAND : state();
+        source.recipe = of("7", flour, eggs);
+        openAgain("7");
+        assert state() == Shopping.State.REST : state();
+        source.recipe = of("7", flour, eggs, line(1, "l", "milk", "", ""));
+        source.halfway = null;
+        cook.changeServings(1);
+        cook.shop();
+        assert ui.model.confirm == null && state() == Shopping.State.BUSY : state();
+        net.runAll();
+        assert last(source.calls).equals("shop 7 for 3.0 on  without flour egg") && state() == Shopping.State.DONE && ui.model.banner == null : source.calls + " " + state();
+    }
+
+    /** The settings send the ingredients another way while an app is taking them one by one. The one that is under way arrives, and no more follow. */
+    static void anotherWay() {
+        open(settings("Norish", ""), CookTest.recipe());
+        source.lists.add(RecipeSource.ShoppingList.ONLY);
+        source.afterOne = () -> cook.configure(noList("Norish"));
+        cook.shop();
+        net.runAll();
+        assert !source.calls.contains("a second one") && state() == Shopping.State.NONE && ui.model.banner == null : source.calls + " " + state();
+        // Nothing is remembered of it on the way it goes now.
+        source.afterOne = null;
+        cook.configure(settings("Norish", ""));
+        assert state() == Shopping.State.ADD : state();
+        // Without a change they all go.
+        source.calls.clear();
+        source.afterOne = () -> {};
+        cook.shop();
+        net.runAll();
+        assert source.calls.contains("a second one") && state() == Shopping.State.DONE : source.calls + " " + state();
     }
 
     /** Tandoor's list is one of foods, so a line without one has no place there. Then it is neither sent nor a rest. */

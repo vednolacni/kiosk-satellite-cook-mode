@@ -171,7 +171,7 @@ public final class TandoorTest {
         requests.clear();
         bodies.clear();
         List<Recipe.Ingredient> went = new ArrayList<>();
-        tandoor.shop(tandoor.shoppingLists().get(0).id, recipe, servings, without, went);
+        tandoor.shop(tandoor.shoppingLists().get(0).id, recipe, servings, without, went::addAll);
         StringBuilder foods = new StringBuilder();
         for (Recipe.Ingredient line : went) foods.append(foods.length() == 0 ? "" : " ").append(line.food);
         return foods.toString();

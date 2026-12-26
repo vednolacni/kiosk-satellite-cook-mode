@@ -380,7 +380,7 @@ final class NorishSource implements RecipeSource {
      * Its own button also leaves out what is in the Pantry, but a recipe does not say what that is.
      */
     @Override
-    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, Basket went) throws SourceException {
         Map<String, Object> recipe = Json.object(call("GET", "/api/v1/recipes/" + id(recipeId), null));
         List<Map<String, Object>> rows = ordered(recipe.get("recipeIngredients"));
         String system = system(Json.text(recipe.get("systemUsed")), rows, ordered(recipe.get("steps")));
@@ -398,7 +398,7 @@ final class NorishSource implements RecipeSource {
             grocery.put("unit", unit.isEmpty() ? null : unit);
             grocery.put("amount", amount > 0 && !Double.isInfinite(amount) ? rounded(amount) : null);
             call("POST", "/api/v1/groceries", grocery);
-            went.add(line);
+            if (!went.add(Collections.singletonList(line))) return;
         }
     }
 

@@ -316,17 +316,22 @@ public final class CookTest {
             lists.add(new ShoppingList("made", name));
             return lists.get(lists.size() - 1);
         }
-        public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+        /** Something that happens after the first line went, for an app that takes them one by one. */
+        Runnable afterOne;
+        public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, Basket went) throws SourceException {
             StringBuilder names = new StringBuilder();
             for (Recipe.Ingredient line : without) names.append(" ").append(line.food);
             calls.add("shop " + recipeId + " for " + servings + " on " + list + " without" + (names.length() == 0 ? " nothing" : names));
             if (bug != null) throw bug;
             if (fail != null) throw fail;
             List<Recipe.Ingredient> left = new ArrayList<>(without);
+            int gone = 0;
             if (!allOnHand) for (Recipe.Ingredient line : recipe.ingredients()) {
                 if (line.header || line.takeFrom(left) || !takes(line)) continue;
-                if (halfway != null && went.size() == goBefore) throw halfway;
-                went.add(line);
+                if (halfway != null && gone == goBefore) throw halfway;
+                if (++gone == 2 && afterOne != null) calls.add("a second one");
+                if (gone == 1 && afterOne != null) afterOne.run();
+                if (!went.add(Collections.singletonList(line))) return;
             }
         }
         /** What a picture needs sent along. Tandoor's and Mealie's need nothing, Norish's its key. */

@@ -240,7 +240,7 @@ final class TandoorSource implements RecipeSource {
      * its lines as they are now count.
      */
     @Override
-    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, Basket went) throws SourceException {
         Map<String, Object> recipe = read(recipeId);
         double own = Json.number(recipe.get("servings"), 0);
         double wanted = servings > 0 ? servings : own;
@@ -283,7 +283,7 @@ final class TandoorSource implements RecipeSource {
             body.put("shopping_lists_ids", Collections.emptyList());
             send("POST", GROUPS + Json.text(group) + "/bulk_create_entries/", body);
         }
-        went.addAll(lines);
+        went.add(lines);
     }
 
     /** The lines of a recipe as Tandoor sends them, in the order that the steps have them on show, the ones of a recipe inside it too. */

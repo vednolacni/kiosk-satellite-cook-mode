@@ -180,7 +180,7 @@ public final class NorishTest {
         added.clear();
         requests.clear();
         try {
-            norish.shop(norish.shoppingLists().get(0).id, recipe, servings, without, went);
+            norish.shop(norish.shoppingLists().get(0).id, recipe, servings, without, went::addAll);
         } finally {
             shopped = went;
         }
@@ -220,6 +220,11 @@ public final class NorishTest {
         mayAdd.set(1000);
         now[0] += 3600 * 1000L;
         assert shop(norish, TESTENINE, 2, before).equals(Arrays.asList("sol", "bazilika", "jajce", "jajce")) : added;
+
+        // The ingredients go another way after the second one, so there is no third.
+        added.clear();
+        norish.shop("", TESTENINE, 2, none, went -> went.size() == 1 && added.size() < 2);
+        assert added.equals(Arrays.asList("pelati, na kocke gram 400", "oljčno olje tablespoon 2")) : added;
 
         // 0.25 answers with the one grocery and not with a list.
         assert shop(new NorishSource(server + "/old", KEY, new Http()), JOTA, 8, none).equals(Collections.singletonList("moka")) && added.equals(Collections.singletonList("moka cup 4")) : added;

@@ -250,6 +250,12 @@ interface RecipeSource {
         throw new SourceException(SourceException.Kind.UNSUPPORTED, "Cook Mode adds to no shopping list of this app.");
     }
 
+    /** Hears what is on a shopping list now. */
+    interface Basket {
+        /** These lines are there, as the recipe has them now. False when no more are to follow, since the ingredients go another way by now. */
+        boolean add(List<Recipe.Ingredient> lines);
+    }
+
     /** Whether the app's shopping lists have a place for such a line of a recipe. Asks nobody, so it may be called anywhere. */
     default boolean takes(Recipe.Ingredient line) {
         return true;
@@ -260,10 +266,10 @@ interface RecipeSource {
      * of the recipe as it was read before. They come on top of what waits on the list, so asked twice it adds them
      * twice. NOT_FOUND when the recipe or the list is gone.
      *
-     * @param went gets each line once it is on the list, as the recipe has it now. So it holds what went before a
-     *     failure, and stays empty when the household has everything on hand, as the app knows it.
+     * @param went is told of the lines once they are on the list, so also of what went before a failure, and of none
+     *     when the household has everything on hand, as the app knows it.
      */
-    default void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+    default void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, Basket went) throws SourceException {
         throw new SourceException(SourceException.Kind.UNSUPPORTED, "Cook Mode adds to no shopping list of this app.");
     }
 

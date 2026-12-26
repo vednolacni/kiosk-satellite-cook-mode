@@ -732,7 +732,7 @@ public final class MealieTest {
     /** What went on a list, as the source says it. */
     static List<Recipe.Ingredient> shop(RecipeSource source, String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws RecipeSource.SourceException {
         List<Recipe.Ingredient> went = new ArrayList<>();
-        source.shop(list, recipeId, servings, without, went);
+        source.shop(list, recipeId, servings, without, went::addAll);
         return went;
     }
 

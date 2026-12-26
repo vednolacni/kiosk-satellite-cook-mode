@@ -171,7 +171,7 @@ final class Shopping {
             else if (have || before != null || line.onHand) onHand = true;
             else if (buys(line)) rest = true;
         }
-        if (rest) return some ? State.REST : State.ADD;
+        if (rest || missed(recipe)) return some ? State.REST : State.ADD;
         return bought ? State.DONE : onHand ? State.ON_HAND : State.NONE;
     }
 
@@ -197,7 +197,7 @@ final class Shopping {
         }
         // The app may have sent something that the recipe in hand does not have, and would send it once more with the rest.
         for (Went each : gone) without.add(each.line);
-        if (lines.isEmpty()) return;
+        if (lines.isEmpty() && !missed(recipe)) return;
         Errand errand = new Errand(recipe, servings, lines, without);
         errand.again = again;
         begin(errand);
@@ -216,6 +216,11 @@ final class Shopping {
     /** Whether something did not go on the list, and nobody has tried that recipe again. */
     boolean failed() {
         return failed != null;
+    }
+
+    /** All of the recipe in hand went the last time, and then something failed that the app has in it since. So that is still to go. */
+    private boolean missed(Recipe recipe) {
+        return failed != null && failed.recipe.id.equals(recipe.id) && failed.lines.isEmpty();
     }
 
     private void begin(Errand errand) {
@@ -300,10 +305,10 @@ final class Shopping {
         final RecipeSource from = source;
         final String chosen = errand.list;
         final String name = strings.shoppingList;
+        final List<Recipe.Ingredient> without = new ArrayList<>(errand.without);
         owner.background(() -> {
             String list = chosen;
             List<RecipeSource.ShoppingList> lists = Collections.emptyList();
-            List<Recipe.Ingredient> bought = new ArrayList<>();
             RecipeSource.SourceException problem = null;
             try {
                 if (list == null) {
@@ -315,7 +320,7 @@ final class Shopping {
                     if (lists.isEmpty()) list = from.newShoppingList(name).id;
                     else if (lists.size() == 1) list = lists.get(0).id;
                 }
-                if (list != null) from.shop(list, errand.recipe.id, errand.servings, errand.without, bought);
+                if (list != null) from.shop(list, errand.recipe.id, errand.servings, without, lines -> bought(errand, lines));
             } catch (RecipeSource.SourceException refused) {
                 problem = refused;
             } catch (RuntimeException | Error bug) {
@@ -324,8 +329,6 @@ final class Shopping {
             synchronized (lock) {
                 if (!runs(errand)) return;
                 if (problem != null) {
-                    // With nothing there, whatever is remembered from before still holds.
-                    if (!bought.isEmpty()) went(errand, bought, false);
                     // The list may be what is gone, so the next try looks for one again.
                     errand.list = problem.kind == RecipeSource.SourceException.Kind.NOT_FOUND ? null : list;
                     fail(errand, problem);
@@ -337,12 +340,20 @@ final class Shopping {
                         fail(errand, no(RecipeSource.SourceException.Kind.NOT_FOUND, "There are several shopping lists, and nobody was there to choose one."));
                     }
                 } else {
-                    went(errand, bought, false);
                     went(errand, new ArrayList<>(errand.lines), true);
                     finish(errand);
                 }
             }
         });
+    }
+
+    /** The app has these on its list. The rest is to follow only while the ingredients still go there. */
+    private boolean bought(Errand errand, List<Recipe.Ingredient> lines) {
+        synchronized (lock) {
+            if (!runs(errand)) return false;
+            went(errand, lines, false);
+            return true;
+        }
     }
 
     private void chosen(Errand errand, RecipeSource.ShoppingList list) {

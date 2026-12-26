@@ -10,6 +10,9 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -109,6 +112,9 @@ public final class AnyListTest {
         return event;
     }
 
+    /** Somebody has changed a recipe in AnyList. */
+    static volatile boolean changed;
+
     /** The account: three recipes of its own and a fourth with its plain steps, a plan and a few things the plugin does not read. */
     static byte[] account() {
         Enc golaz = recipe(GOLAZ, "Golaž", 300)
@@ -129,7 +135,7 @@ public final class AnyListTest {
             .msg(8, line("1 cup oil", "oil", "1 cup", "", false))
             .msg(8, line("2 tbsp oil", "oil", "2 tbsp", "for the top", false))
             .msg(8, line("1/3 Cup oil", "oil", "1/3 Cup", "", false))
-            .msg(8, line("2 eggs", "", "2", "", false))
+            .msg(8, changed ? line("3 potatoes", "potatoes", "3", "", false) : line("2 eggs", "", "2", "", false))
             .msg(8, line("200 g", "", "200 g", "", false))
             .msg(8, line("1 carrot", "Carrots", "1", "čez noč", false));
         Enc ricet = recipe(RICET, "Ričet", 400).str(9, "Cook.").str(11, "../etc").str(13, "http://insecure.example/x.jpg").str(7, "not an address");
@@ -166,7 +172,7 @@ public final class AnyListTest {
     }
 
     public static void main(String[] args) throws Exception {
-        for (String flavor : new String[] {"ok", "expiring", "stale", "wrong", "locked", "web", "down", "limit", "garbage", "huge", "gate", "dead", "tiring", "reading", "page", "nolists"}) start(flavor);
+        for (String flavor : new String[] {"ok", "expiring", "stale", "wrong", "locked", "web", "down", "limit", "garbage", "huge", "gate", "dead", "tiring", "both", "reading", "page", "nolists"}) start(flavor);
         try {
             settings();
             reading();
@@ -449,7 +455,7 @@ public final class AnyListTest {
     static List<String> shop(AnyListSource source, String list, String recipe, double servings, List<Recipe.Ingredient> without) throws RecipeSource.SourceException {
         shopped.clear();
         added.clear();
-        source.shop(list, recipe, servings, without, shopped);
+        source.shop(list, recipe, servings, without, shopped::addAll);
         return said(shopped);
     }
 
@@ -520,6 +526,60 @@ public final class AnyListTest {
         assert problem(() -> bare.newShoppingList("Shopping list")).kind == RecipeSource.SourceException.Kind.NOT_FOUND && requests.size() == before + 2;
         clock.addAndGet(11_000);
         assert bare.shoppingLists().size() == 3 && requests.size() == before + 3;
+
+        // The ingredients go another way after the second item, so there is no third.
+        added.clear();
+        AnyListSource fresh = source("ok");
+        fresh.shop(GROCERIES, JUHA, 6, none, went -> !went.isEmpty() && added.size() < 2);
+        assert added.size() == 2 : added;
+        // Somebody changes the recipe in AnyList. It goes as it was a few seconds ago at the most.
+        changed = true;
+        before = requests.size();
+        clock.addAndGet(9_999);
+        assert shop(fresh, GROCERIES, JUHA, 6, none).contains("2 eggs") && requests.size() == before + 3 : said(shopped);
+        clock.addAndGet(1);
+        assert shop(fresh, GROCERIES, JUHA, 6, none).contains("3 potatoes") && !said(shopped).contains("2 eggs") && requests.size() == before + 7 : said(shopped);
+        changed = false;
+
+        // AnyList takes its time with an item. Who wants a recipe that was kept does not wait for that.
+        added.clear();
+        asked = new CountDownLatch(1);
+        answer = new CountDownLatch(1);
+        Thread slow = new Thread(() -> quietly(() -> fresh.shop(GROCERIES, JUHA, 6, none, went -> false)));
+        slow.start();
+        assert asked.await(20, TimeUnit.SECONDS);
+        assert fresh.recipe(GOLAZ).name.equals("Golaž") && added.isEmpty() : added;
+        answer.countDown();
+        slow.join();
+        assert added.size() == 1 : added;
+
+        // Two items are refused with the same token at once. It is renewed one time, for both.
+        AnyListSource one = source("both");
+        RecipeSource two = one.twin();
+        one.recipe(JUHA);
+        before = requests.size();
+        asked = new CountDownLatch(2);
+        answer = asked;
+        added.clear();
+        Thread other = new Thread(() -> quietly(() -> two.shop(GROCERIES, JUHA, 6, none, went -> false)));
+        other.start();
+        one.shop(GROCERIES, JUHA, 6, none, went -> false);
+        other.join();
+        asked = answer = null;
+        List<String> made = new ArrayList<>(requests.subList(before, requests.size()));
+        assert added.size() == 2 && made.size() == 5 && Collections.frequency(made, "POST /both/auth/token/refresh") == 1 && Collections.frequency(made, "POST /both/data/shopping-lists/update access=A2") == 2 : made;
+    }
+
+    /** While they are there, a server that is told of an item counts it down, and answers when the second is down too. */
+    static volatile CountDownLatch asked;
+    static volatile CountDownLatch answer;
+
+    static void quietly(Attempt attempt) {
+        try {
+            attempt.run();
+        } catch (Exception | Error e) {
+            wrong.add("On a thread of its own: " + e);
+        }
     }
 
     interface Attempt {
@@ -538,7 +598,15 @@ public final class AnyListTest {
 
     /** AnyList's place for a change to a shopping list: a form with one part, a message with one new item in it. */
     static void update(String flavor, HttpExchange exchange, byte[] body, String access) throws IOException {
-        if ("tiring".equals(flavor) && "A1".equals(access) || access.isEmpty()) {
+        if (asked != null) {
+            asked.countDown();
+            try {
+                answer.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException stopped) {
+                throw new IOException(stopped);
+            }
+        }
+        if (("tiring".equals(flavor) || "both".equals(flavor)) && "A1".equals(access) || access.isEmpty()) {
             reply(exchange, 401, "application/json", "{\"error\":\"token\"}");
             return;
         }
@@ -777,6 +845,11 @@ public final class AnyListTest {
                 exchange.close();
             }
         });
+        if ("both".equals(flavor)) server.setExecutor(Executors.newCachedThreadPool(task -> {
+            Thread thread = new Thread(task);
+            thread.setDaemon(true);
+            return thread;
+        }));
         server.start();
         running.add(server);
         servers.put(flavor, "http://127.0.0.1:" + server.getAddress().getPort() + "/" + flavor);

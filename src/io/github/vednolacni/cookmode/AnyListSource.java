@@ -218,12 +218,9 @@ final class AnyListSource implements RecipeSource {
 
     /** A request for the account, signing in first and again when the token has expired. */
     private byte[] ask(String path, String type, byte[] sent, String what) throws SourceException {
-        if (session.accessToken.isEmpty()) login();
-        Http.Response response = signed(path, type, sent);
-        if (response.status == 401) {
-            refresh();
-            response = signed(path, type, sent);
-        }
+        String token = token("");
+        Http.Response response = signed(token, path, type, sent);
+        if (response.status == 401) response = signed(token(token), path, type, sent);
         // Signed in a moment ago, so this is not the password.
         if (response.status == 401 || response.status == 403) {
             throw new SourceException(SourceException.Kind.SERVER, "AnyList signed in, but refused " + what + " (HTTP " + response.status + ").");
@@ -237,11 +234,20 @@ final class AnyListSource implements RecipeSource {
         return body;
     }
 
-    private Http.Response signed(String path, String type, byte[] sent) throws SourceException {
+    /** The token to ask with, and a new one after AnyList refused it, unless another request has got that already. */
+    private String token(String refused) throws SourceException {
+        synchronized (session) {
+            if (session.accessToken.isEmpty()) login();
+            else if (session.accessToken.equals(refused)) refresh();
+            return session.accessToken;
+        }
+    }
+
+    private Http.Response signed(String token, String path, String type, byte[] sent) throws SourceException {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("X-AnyLeaf-API-Version", API_VERSION);
         headers.put("X-AnyLeaf-Client-Identifier", clientId);
-        headers.put("Authorization", "Bearer " + session.accessToken);
+        headers.put("Authorization", "Bearer " + token);
         if (type != null) headers.put("Content-Type", type);
         return send("POST", path, headers, sent, LIMIT);
     }
@@ -636,7 +642,7 @@ final class AnyListSource implements RecipeSource {
         return new Recipe(stored.id, stored.name, stored.note, image(stored), servings, servingsText(stored.servings), working, 0, "", source, steps, list);
     }
 
-    /** Whether what was kept is old enough that a recipe or a list missing from it may have been added since. */
+    /** Whether what was kept is old enough that somebody may have added a recipe or a list since, or changed one. */
     private boolean settled() {
         synchronized (session) {
             return session.data != null && steadyMillis.getAsLong() - session.fetched >= SETTLE_MS;
@@ -753,10 +759,12 @@ final class AnyListSource implements RecipeSource {
 
     /**
      * Each food goes as a new item of its own, as AnyList's apps send what somebody types: one request for one item. What
-     * is on the list already is neither read nor changed.
+     * is on the list already is neither read nor changed. The recipe goes as it is by now, so what was kept of it does for
+     * a few seconds only.
      */
     @Override
-    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
+    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, Basket went) throws SourceException {
+        if (settled()) fetch(true);
         Stored stored = stored(recipeId);
         boolean there = false;
         for (ShoppingList each : shoppingLists()) there |= each.id.equals(list);
@@ -771,11 +779,11 @@ final class AnyListSource implements RecipeSource {
         }
         for (ShoppingItem item : ShoppingItem.of(lines)) {
             add(list, item, factor);
-            went.addAll(item.lines);
+            if (!went.add(item.lines)) return;
         }
     }
 
-    /** One new item. AnyList itself finds the category for one that comes without, by its name. */
+    /** One new item. AnyList itself finds the category for one that comes without, by its name. It goes outside the session's lock, so a slow answer holds up nobody who reads what was kept. */
     private void add(String list, ShoppingItem item, double factor) throws SourceException {
         String id = newId();
         List<String> amounts = new ArrayList<>();
@@ -787,17 +795,19 @@ final class AnyListSource implements RecipeSource {
             amounts.add(sum.measure(factor, Language.ENGLISH));
         }
         quantity.string(3, String.join(", ", amounts));
+        String user;
         synchronized (session) {
-            Proto.Writer added = new Proto.Writer().string(1, id).string(3, list).string(4, item.food()).string(5, String.join(", ", item.notes())).string(12, session.userId);
-            if (!amounts.isEmpty()) added.message(21, quantity);
-            Proto.Writer change = new Proto.Writer().message(1, new Proto.Writer().string(1, newId()).string(2, "add-shopping-list-item").string(3, session.userId))
-                .string(2, list).string(3, id).message(6, added);
-            // A form with one part of bytes, which Latin-1 leaves as they are.
-            String boundary = "cookmode" + newId();
-            String form = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"operations\"\r\nContent-Type: application/octet-stream\r\n\r\n"
-                + new String(new Proto.Writer().message(1, change).bytes(), StandardCharsets.ISO_8859_1) + "\r\n--" + boundary + "--\r\n";
-            ask("/data/shopping-lists/update", "multipart/form-data; boundary=" + boundary, form.getBytes(StandardCharsets.ISO_8859_1), "to add to the shopping list");
+            user = session.userId;
         }
+        Proto.Writer added = new Proto.Writer().string(1, id).string(3, list).string(4, item.food()).string(5, String.join(", ", item.notes())).string(12, user);
+        if (!amounts.isEmpty()) added.message(21, quantity);
+        Proto.Writer change = new Proto.Writer().message(1, new Proto.Writer().string(1, newId()).string(2, "add-shopping-list-item").string(3, user))
+            .string(2, list).string(3, id).message(6, added);
+        // A form with one part of bytes, which Latin-1 leaves as they are.
+        String boundary = "cookmode" + newId();
+        String form = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"operations\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+            + new String(new Proto.Writer().message(1, change).bytes(), StandardCharsets.ISO_8859_1) + "\r\n--" + boundary + "--\r\n";
+        ask("/data/shopping-lists/update", "multipart/form-data; boundary=" + boundary, form.getBytes(StandardCharsets.ISO_8859_1), "to add to the shopping list");
     }
 
     @Override
