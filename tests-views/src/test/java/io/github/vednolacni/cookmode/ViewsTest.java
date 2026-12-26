@@ -1930,8 +1930,21 @@ public final class ViewsTest {
         assertSame(button, find(s.shopped));
         assertEquals("six more, from the second on", 15, host.haCalls.size());
 
-        // Without a list there is no button, and the title stands alone.
+        // With none chosen in Home Assistant they go on the recipe app's own list, where nothing of it is yet. With only one
+        // there is nothing to choose.
+        kitchen.lists.add(RecipeSource.ShoppingList.ONLY);
         cook.configure(settings("Slovenščina"));
+        settle();
+        assertSame(button, find(s.shopRest));
+        tap(button);
+        assertSame(button, find(s.shopped));
+        assertEquals(Collections.singletonList("1 for 4.0 on  without 1"), kitchen.shopped);
+        assertEquals(15, host.haCalls.size());
+
+        // With that turned off there is no button, and the title stands alone.
+        Map<String, Object> none = settings("Slovenščina");
+        none.put("appShopping", false);
+        cook.configure(none);
         settle();
         assertNull(find(s.shopped));
         assertNotNull(find(s.ingredients));

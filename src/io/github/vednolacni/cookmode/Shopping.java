@@ -19,7 +19,8 @@ import me.jxl.kiosk.plugins.PluginHost;
  * stay off the list, and so does what the app says the household has.
  *
  * <p>What went on a list is remembered for a day, whichever recipe is open since, so that a second tap does not buy it
- * twice. Home Assistant takes one item at a time, and after a failure halfway the next try goes on with the rest.
+ * twice. Home Assistant takes one item at a time, as some of the recipe apps do, and after a failure halfway the next try
+ * goes on with the rest.
  *
  * <p>Used under the plugin's lock. The recipe app answers on the network thread and KS on the plugin's worker, and what
  * has to wait runs on the main thread.
@@ -168,7 +169,7 @@ final class Shopping {
             if (have || before != null) some = true;
             if (before != null && before.onHand == null) bought = true;
             else if (have || before != null || line.onHand) onHand = true;
-            else if (says(line)) rest = true;
+            else if (buys(line)) rest = true;
         }
         if (rest) return some ? State.REST : State.ADD;
         return bought ? State.DONE : onHand ? State.ON_HAND : State.NONE;
@@ -192,7 +193,7 @@ final class Shopping {
         for (Recipe.Ingredient line : recipe.ingredients()) {
             if (line.header) continue;
             if (ticked.contains(line) || takeOut(line, gone) != null) without.add(line);
-            else if (!line.onHand && says(line)) lines.add(line);
+            else if (!line.onHand && buys(line)) lines.add(line);
         }
         // The app may have sent something that the recipe in hand does not have, and would send it once more with the rest.
         for (Went each : gone) without.add(each.line);
@@ -241,9 +242,9 @@ final class Shopping {
         owner.changed();
     }
 
-    /** Whether there is anything to buy in this line. An empty one has nothing to say. */
-    private static boolean says(Recipe.Ingredient line) {
-        return !line.line(1, Language.ENGLISH).isEmpty();
+    /** Whether there is anything to buy in this line, on the list it would go on. An empty one has nothing to say. */
+    private boolean buys(Recipe.Ingredient line) {
+        return !line.line(1, Language.ENGLISH).isEmpty() && (!settings.todoList.isEmpty() || source.takes(line));
     }
 
     /** What went on the list of a recipe's lines, as far as that still counts. */
@@ -268,6 +269,7 @@ final class Shopping {
         return null;
     }
 
+    /** These are on the list, or proved to be on hand. Either way they do not go again with the rest. */
     private void went(Errand errand, List<Recipe.Ingredient> lines, boolean onHand) {
         // What no longer counts goes, whichever recipe it was of.
         for (Iterator<List<Went>> all = went.values().iterator(); all.hasNext();) {
@@ -279,21 +281,20 @@ final class Shopping {
         errand.again = false;
         List<Went> now = went.get(errand.recipe.id);
         if (now == null) went.put(errand.recipe.id, now = new ArrayList<>());
-        for (Recipe.Ingredient line : lines) now.add(new Went(line, clock.millis(), onHand ? errand.recipe : null));
-        for (Iterator<Recipe.Ingredient> left = errand.lines.iterator(); left.hasNext();) {
-            Recipe.Ingredient line = left.next();
-            boolean gone = false;
-            for (Recipe.Ingredient each : lines) gone |= each == line;
-            if (gone) left.remove();
+        for (Recipe.Ingredient line : lines) {
+            now.add(new Went(line, clock.millis(), onHand ? errand.recipe : null));
+            line.takeFrom(errand.lines);
+            errand.without.add(line);
         }
     }
 
     // The recipe app's own list.
 
     /**
-     * The app takes the recipe as a whole, so all of it is on the list or nothing. It is the recipe as the app has it by
-     * then, so what counts as gone is what the app says went. The other lines in hand were taken out of it since, or are
-     * on hand after all, and there is nothing to buy in them.
+     * It is the recipe as the app has it by then, so what counts as gone is what the app says went. Once it is all there,
+     * the other lines in hand were taken out of the recipe since, or are on hand after all, and there is nothing to buy
+     * in them. Mealie and Tandoor take the recipe as a whole. The others take it item by item, so some of it can be there
+     * when something fails, and then only the rest goes with the next try.
      */
     private void send(Errand errand) {
         final RecipeSource from = source;
@@ -302,7 +303,7 @@ final class Shopping {
         owner.background(() -> {
             String list = chosen;
             List<RecipeSource.ShoppingList> lists = Collections.emptyList();
-            List<Recipe.Ingredient> bought = Collections.emptyList();
+            List<Recipe.Ingredient> bought = new ArrayList<>();
             RecipeSource.SourceException problem = null;
             try {
                 if (list == null) {
@@ -314,7 +315,7 @@ final class Shopping {
                     if (lists.isEmpty()) list = from.newShoppingList(name).id;
                     else if (lists.size() == 1) list = lists.get(0).id;
                 }
-                if (list != null) bought = from.shop(list, errand.recipe.id, errand.servings, errand.without);
+                if (list != null) from.shop(list, errand.recipe.id, errand.servings, errand.without, bought);
             } catch (RecipeSource.SourceException refused) {
                 problem = refused;
             } catch (RuntimeException | Error bug) {
@@ -323,6 +324,8 @@ final class Shopping {
             synchronized (lock) {
                 if (!runs(errand)) return;
                 if (problem != null) {
+                    // With nothing there, whatever is remembered from before still holds.
+                    if (!bought.isEmpty()) went(errand, bought, false);
                     // The list may be what is gone, so the next try looks for one again.
                     errand.list = problem.kind == RecipeSource.SourceException.Kind.NOT_FOUND ? null : list;
                     fail(errand, problem);
@@ -334,10 +337,8 @@ final class Shopping {
                         fail(errand, no(RecipeSource.SourceException.Kind.NOT_FOUND, "There are several shopping lists, and nobody was there to choose one."));
                     }
                 } else {
-                    List<Recipe.Ingredient> not = new ArrayList<>(errand.lines);
-                    for (Recipe.Ingredient line : bought) line.takeFrom(not);
                     went(errand, bought, false);
-                    went(errand, not, true);
+                    went(errand, new ArrayList<>(errand.lines), true);
                     finish(errand);
                 }
             }

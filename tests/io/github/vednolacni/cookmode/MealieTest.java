@@ -729,6 +729,13 @@ public final class MealieTest {
         assert kind(() -> source("v3.31").cooked("../users/self", 4)) == RecipeSource.SourceException.Kind.NOT_FOUND && requests.size() == before;
     }
 
+    /** What went on a list, as the source says it. */
+    static List<Recipe.Ingredient> shop(RecipeSource source, String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws RecipeSource.SourceException {
+        List<Recipe.Ingredient> went = new ArrayList<>();
+        source.shop(list, recipeId, servings, without, went);
+        return went;
+    }
+
     static void shopping() throws Exception {
         final List<Recipe.Ingredient> none = Collections.emptyList();
         MealieSource mealie = source("v3.31");
@@ -741,12 +748,12 @@ public final class MealieTest {
 
         // A recipe with nothing to leave out goes as a whole, and Mealie multiplies its amounts. This one says no servings.
         requests.clear();
-        List<String> eggs = lines(mealie.shop(SHOP, PALACINKE, 2, none));
+        List<String> eggs = lines(shop(mealie, SHOP, PALACINKE, 2, none));
         assert eggs.equals(Collections.singletonList("2 jajca")) : eggs;
         assert requests.equals(Arrays.asList("v3.31 GET /api/recipes/" + PALACINKE + " token ",
             "v3.31 POST /api/households/shopping/lists/" + SHOP + "/recipe token [{\"recipeId\":\"" + PALACINKE + "\",\"recipeIncrementQuantity\":2}]")) : requests;
         assert took("4 jajce") : bought;
-        assert mealie.shop(SHOP, PALACINKE, 0, none).size() == 1 && took("2 jajce") : bought;
+        assert shop(mealie, SHOP, PALACINKE, 0, none).size() == 1 && took("2 jajce") : bought;
 
         // Lines that were ticked stay off the list, also when the recipe was read again since. So does a line with nothing in it.
         List<Recipe.Ingredient> stew = source("v3.31").recipe(GOLAZ).ingredients();
@@ -755,23 +762,23 @@ public final class MealieTest {
         assert have.size() == 4 : have.size();
         requests.clear();
         // What it says that went is the recipe's lines, for the servings it is for.
-        List<String> went = lines(mealie.shop(MARKET.toUpperCase(Locale.ROOT), GOLAZ, 6, have));
+        List<String> went = lines(shop(mealie, MARKET.toUpperCase(Locale.ROOT), GOLAZ, 6, have));
         assert went.equals(Arrays.asList("800 g goveje meso, na kocke", "3 čebule", "kumina, pinch", "1 Polenta")) : went;
         assert took("1200 goveje meso", "4.5 čebula", "0 kumina", "1.5 Polenta") : bought;
         // A line and one that says the same are two, of which only as many stay off as were ticked.
-        assert mealie.shop(SHOP, LAZANJA, 4, mealie.recipe(LAZANJA).ingredients().subList(0, 1)).size() == 3;
+        assert shop(mealie, SHOP, LAZANJA, 4, mealie.recipe(LAZANJA).ingredients().subList(0, 1)).size() == 3;
         assert took("1 jajce", "500 paradižnik", "250 mleko", "2 žlica moke") : bought;
 
         // What the household has on hand stays off too, in the recipe and in one inside it, though not another household's.
         for (String flavor : new String[] {"v3.31", "v3.0", "v2.3"}) {
             MealieSource each = source(flavor);
             requests.clear();
-            assert each.shop(SHOP, LAZANJA, 2, none).size() == 4;
+            assert shop(each, SHOP, LAZANJA, 2, none).size() == 4;
             assert took("0.5 jajce", "0.5 jajce", "250 paradižnik", "125 mleko", "1 žlica moke") : flavor + " " + bought;
             // The first time the household's name is asked for, or by v2.3, whose foods name none, the older place is found.
             assert requests.size() == 3 : requests;
             requests.clear();
-            assert each.shop(SHOP, LAZANJA, 4, none).size() == 4 && took("1 jajce", "1 jajce", "500 paradižnik", "250 mleko", "2 žlica moke") && requests.size() == 2 : requests;
+            assert shop(each, SHOP, LAZANJA, 4, none).size() == 4 && took("1 jajce", "1 jajce", "500 paradižnik", "250 mleko", "2 žlica moke") && requests.size() == 2 : requests;
             // The recipe's own lines say so too: the butter, and a recipe inside it of which the household has everything.
             StringBuilder here = new StringBuilder();
             for (Recipe.Ingredient line : each.recipe(LAZANJA).ingredients()) here.append(line.header ? "" : line.onHand ? "+" : "-");
@@ -781,7 +788,7 @@ public final class MealieTest {
         List<Recipe.Ingredient> rest = new ArrayList<>();
         for (Recipe.Ingredient line : mealie.recipe(LAZANJA).ingredients()) if (!"maslo".equals(line.food)) rest.add(line);
         requests.clear();
-        assert mealie.shop(SHOP, LAZANJA, 4, rest).isEmpty() && requests.size() == 1 && took() : requests;
+        assert shop(mealie, SHOP, LAZANJA, 4, rest).isEmpty() && requests.size() == 1 && took() : requests;
         // Whose the token is cannot be asked just now. The recipe shows without what is on hand, and asks no more of it
         // than once. On a list it would bring what the household has, so there it waits for an answer.
         MealieSource unsaid = source("v3.31");
@@ -792,40 +799,40 @@ public final class MealieTest {
         for (String request : requests) if (request.contains("/api/users/self")) asked++;
         // Once for the foods, and once for the recipe's own page.
         assert asked == 2 : requests;
-        assert kind(() -> unsaid.shop(SHOP, LAZANJA, 4, none)) == RecipeSource.SourceException.Kind.SERVER && took() && !last().contains("POST") : requests;
+        assert kind(() -> shop(unsaid, SHOP, LAZANJA, 4, none)) == RecipeSource.SourceException.Kind.SERVER && took() && !last().contains("POST") : requests;
         selfless = false;
-        assert unsaid.shop(SHOP, LAZANJA, 4, none).size() == 4 && took("1 jajce", "1 jajce", "500 paradižnik", "250 mleko", "2 žlica moke") : bought;
+        assert shop(unsaid, SHOP, LAZANJA, 4, none).size() == 4 && took("1 jajce", "1 jajce", "500 paradižnik", "250 mleko", "2 žlica moke") : bought;
 
         // An older Mealie takes a recipe at the older place, which is remembered, as is not a list that is gone.
         MealieSource older = source("v2.3");
         requests.clear();
-        assert older.shop(SHOP, PALACINKE, 1, none).size() == 1 && took("2 jajce");
+        assert shop(older, SHOP, PALACINKE, 1, none).size() == 1 && took("2 jajce");
         assert requests.size() == 3 && requests.get(1).startsWith("v2.3 POST /api/households/shopping/lists/" + SHOP + "/recipe token [") : requests;
         assert last().equals("v2.3 POST /api/households/shopping/lists/" + SHOP + "/recipe/" + PALACINKE + " token {\"recipeIncrementQuantity\":1}") : last();
         requests.clear();
-        assert older.shop(SHOP, PALACINKE, 1, none).size() == 1 && took("2 jajce") && requests.size() == 2 : requests;
+        assert shop(older, SHOP, PALACINKE, 1, none).size() == 1 && took("2 jajce") && requests.size() == 2 : requests;
         requests.clear();
-        RecipeSource.SourceException gone = failure(() -> mealie.shop(MISSING, PALACINKE, 1, none));
+        RecipeSource.SourceException gone = failure(() -> shop(mealie, MISSING, PALACINKE, 1, none));
         assert gone.kind == RecipeSource.SourceException.Kind.NOT_FOUND && "Mealie no longer has this shopping list.".equals(gone.getMessage()) && requests.size() == 3 : gone.getMessage();
         requests.clear();
-        assert mealie.shop(SHOP, PALACINKE, 1, none).size() == 1 && took("2 jajce") && last().contains("/recipe token [") && requests.size() == 2 : requests;
+        assert shop(mealie, SHOP, PALACINKE, 1, none).size() == 1 && took("2 jajce") && last().contains("/recipe token [") && requests.size() == 2 : requests;
         // A recipe that kept its lines as text goes as they are.
-        assert older.shop(SHOP, JUHA, 4, Collections.singletonList(older.recipe(JUHA).ingredients().get(1))).size() == 1 && took("1 1 l vode") : bought;
+        assert shop(older, SHOP, JUHA, 4, Collections.singletonList(older.recipe(JUHA).ingredients().get(1))).size() == 1 && took("1 1 l vode") : bought;
 
         // A recipe that is gone, and ids that are none, which are not sent.
-        assert kind(() -> mealie.shop(SHOP, MISSING, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert kind(() -> shop(mealie, SHOP, MISSING, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
         requests.clear();
-        assert kind(() -> mealie.shop("../" + SHOP, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
-        assert kind(() -> mealie.shop(null, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
-        assert kind(() -> mealie.shop(SHOP, "palacinke", 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND && requests.isEmpty() : requests;
+        assert kind(() -> shop(mealie, "../" + SHOP, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert kind(() -> shop(mealie, null, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        assert kind(() -> shop(mealie, SHOP, "palacinke", 1, none)) == RecipeSource.SourceException.Kind.NOT_FOUND && requests.isEmpty() : requests;
         // A user who may not change the list, and a login page in front of a session that has ended.
-        RecipeSource.SourceException refused = failure(() -> source("readonly").shop(SHOP, PALACINKE, 1, none));
+        RecipeSource.SourceException refused = failure(() -> shop(source("readonly"), SHOP, PALACINKE, 1, none));
         assert refused.kind == RecipeSource.SourceException.Kind.READ_ONLY && "Mealie refused to change the shopping list: Permission denied. The token's user may not.".equals(refused.getMessage()) : refused.getMessage();
         assert kind(() -> source("readonly").newShoppingList("Seznam")) == RecipeSource.SourceException.Kind.READ_ONLY;
-        assert kind(() -> source("lapsed").shop(SHOP, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_API;
+        assert kind(() -> shop(source("lapsed"), SHOP, PALACINKE, 1, none)) == RecipeSource.SourceException.Kind.NOT_API;
         // The answer is the whole list, which can be more than the plugin reads. What it says is done all the same.
         assert took();
-        assert source("long").shop(SHOP, PALACINKE, 1, none).size() == 1 && took("2 jajce");
+        assert shop(source("long"), SHOP, PALACINKE, 1, none).size() == 1 && took("2 jajce");
         assert kind(() -> source("v2.2").shoppingLists()) == RecipeSource.SourceException.Kind.NOT_API;
     }
 

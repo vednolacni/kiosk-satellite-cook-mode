@@ -837,14 +837,14 @@ final class MealieSource implements RecipeSource {
      * its server sees to.
      */
     @Override
-    public List<Recipe.Ingredient> shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+    public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
         String uuid = id(recipeId);
         if (list == null || !ID.matcher(list).matches()) throw noList();
         Map<String, Object> recipe = Json.object(call("GET", "/api/recipes/" + uuid, null, true, true));
         boolean unparsed = Json.bool(Json.path(recipe, "settings", "disableAmount"), false);
         List<Recipe.Ingredient> left = new ArrayList<>(without);
         List<Object> wanted = new ArrayList<>();
-        List<Recipe.Ingredient> went = new ArrayList<>();
+        List<Recipe.Ingredient> lines = new ArrayList<>();
         boolean whole = true;
         for (Object item : Json.list(recipe.get("recipeIngredient"))) {
             Map<String, Object> line = Json.object(item);
@@ -853,9 +853,9 @@ final class MealieSource implements RecipeSource {
             if (bought != line) whole = false;
             if (bought == null) continue;
             wanted.add(bought);
-            went.add(ingredient);
+            lines.add(ingredient);
         }
-        if (went.isEmpty()) return went;
+        if (lines.isEmpty()) return;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("recipeId", uuid);
         double times = servings > 0 ? servings / servings(recipe) : 1;
@@ -874,7 +874,7 @@ final class MealieSource implements RecipeSource {
         // Mealie answers with the whole list, which nobody needs here and which can be long.
         String text = response.text().trim();
         if (!response.ok() || !(text.isEmpty() || text.startsWith("{") || text.startsWith("["))) answer(response, "POST", place, false);
-        return went;
+        went.addAll(lines);
     }
 
     /**

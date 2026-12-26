@@ -151,6 +151,9 @@ interface RecipeSource {
 
     /** A shopping list of the app's own. */
     final class ShoppingList {
+        /** The one list of an app that has no more of them, and so no name for it either. */
+        static final ShoppingList ONLY = new ShoppingList("", "");
+
         final String id;
         /** Empty for one that its app has no name for. */
         final String name;
@@ -247,15 +250,20 @@ interface RecipeSource {
         throw new SourceException(SourceException.Kind.UNSUPPORTED, "Cook Mode adds to no shopping list of this app.");
     }
 
+    /** Whether the app's shopping lists have a place for such a line of a recipe. Asks nobody, so it may be called anywhere. */
+    default boolean takes(Recipe.Ingredient line) {
+        return true;
+    }
+
     /**
      * Puts a recipe's ingredients for these servings on a shopping list, all but the lines in without, which are lines
-     * of the recipe as it was read before. The app adds them up with what waits on the list, so asked twice it adds
-     * them twice. NOT_FOUND when the recipe or the list is gone.
+     * of the recipe as it was read before. They come on top of what waits on the list, so asked twice it adds them
+     * twice. NOT_FOUND when the recipe or the list is gone.
      *
-     * @return the lines that went on the list, as the recipe has them now. None when the household has everything on
-     *     hand, as the app knows it.
+     * @param went gets each line once it is on the list, as the recipe has it now. So it holds what went before a
+     *     failure, and stays empty when the household has everything on hand, as the app knows it.
      */
-    default List<Recipe.Ingredient> shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+    default void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
         throw new SourceException(SourceException.Kind.UNSUPPORTED, "Cook Mode adds to no shopping list of this app.");
     }
 

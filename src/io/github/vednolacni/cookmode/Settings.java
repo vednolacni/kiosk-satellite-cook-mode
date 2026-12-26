@@ -60,7 +60,7 @@ final class Settings {
     final boolean kioskTimers;
     /** The to-do list in Home Assistant that a recipe's ingredients go on, or an empty string. It comes before the recipe app's own. */
     final String todoList;
-    /** Whether they go on the recipe app's own shopping list, which the plugin can write to in Mealie alone. */
+    /** Whether they go on the recipe app's own shopping list. */
     final boolean appShopping;
     final boolean closeOnScreensaver;
     final boolean splitSteps;
@@ -132,7 +132,7 @@ final class Settings {
         // KS keeps what was picked before, so an entity that is no to-do list is read as none.
         String list = text(values.get("todoList"));
         todoList = list.matches("todo\\.[a-z0-9_]+") ? list : "";
-        appShopping = app == App.MEALIE && !Boolean.FALSE.equals(values.get("appShopping"));
+        appShopping = !Boolean.FALSE.equals(values.get("appShopping"));
         closeOnScreensaver = !Boolean.FALSE.equals(values.get("closeOnScreensaver"));
         splitSteps = !Boolean.FALSE.equals(values.get("splitSteps"));
         swipeSteps = !Boolean.FALSE.equals(values.get("swipeSteps"));

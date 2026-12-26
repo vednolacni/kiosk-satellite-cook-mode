@@ -206,19 +206,15 @@
         "todo"
       ],
       "group": "Shopping list",
-      "description": "Choose one, and a button on a recipe's page puts its ingredients there, without those ticked off. Any to-do list of Home Assistant works, such as its Shopping List, Bring! or Todoist, through Kiosk Satellite's own connection. Empty means no button, or with Mealie its own list."
+      "description": "A button on a recipe's page puts its ingredients on a shopping list, without those ticked off. Choose any to-do list of Home Assistant, such as its Shopping List, Bring! or Todoist, reached through Kiosk Satellite's own connection. Empty means the recipe app's own list."
     },
     {
       "key": "appShopping",
       "type": "boolean",
-      "title": "Use Mealie's shopping list",
+      "title": "Use the recipe app's shopping list",
       "default": true,
       "group": "Shopping list",
-      "visibleWhen": {
-        "key": "recipeApp",
-        "equals": "Mealie"
-      },
-      "description": "The button puts the ingredients on a shopping list in Mealie. A Home Assistant list chosen above is used instead."
+      "description": "With no Home Assistant list chosen above, the button puts the ingredients on the shopping list of Tandoor, Norish, Mealie or AnyList. Turn this off to have no button then."
     },
     {
       "key": "alarmTone",

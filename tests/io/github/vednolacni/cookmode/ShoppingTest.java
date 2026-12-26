@@ -65,6 +65,16 @@ public final class ShoppingTest {
         Map<String, Object> values = CookTest.settings();
         values.put("recipeApp", app);
         values.put("todoList", list);
+        // AnyList is signed in to, with no address and no token.
+        values.put("accountEmail", "cook@example.test");
+        values.put("anyListPassword", "made-up");
+        return values;
+    }
+
+    /** The same without the recipe app's own list, which goes by a switch of its own. */
+    static Map<String, Object> noList(String app) {
+        Map<String, Object> values = settings(app, "");
+        values.put("appShopping", false);
         return values;
     }
 
@@ -114,6 +124,8 @@ public final class ShoppingTest {
         inTheWay();
         onHand();
         ownList();
+        oneByOne();
+        noPlace();
         changedRecipe();
         whichList();
         severalRecipes();
@@ -161,11 +173,13 @@ public final class ShoppingTest {
 
     static void homeAssistant() {
         // Without a list there is no button, and neither is there with an entity that is no list.
-        open(settings("Tandoor", ""), CookTest.recipe());
+        open(noList("Tandoor"), CookTest.recipe());
         assert state() == Shopping.State.NONE;
         cook.shop();
-        assert host.looks == 0;
-        open(settings("Tandoor", "light.kitchen"), CookTest.recipe());
+        assert host.looks == 0 && net.queue.isEmpty();
+        Map<String, Object> light = noList("Tandoor");
+        light.put("todoList", "light.kitchen");
+        open(light, CookTest.recipe());
         assert state() == Shopping.State.NONE;
 
         open(settings("Tandoor", LIST), CookTest.recipe());
@@ -393,7 +407,7 @@ public final class ShoppingTest {
         assert state() == Shopping.State.NONE;
     }
 
-    /** Mealie's own list, which takes the recipe in one go. */
+    /** The recipe app's own list, here Mealie's, which takes the recipe in one go. */
     static void ownList() {
         open(settings("Mealie", ""), CookTest.recipe());
         source.lists.add(new RecipeSource.ShoppingList("a", "Groceries"));
@@ -457,13 +471,15 @@ public final class ShoppingTest {
         net.runAll();
         assert state() == Shopping.State.ADD && ui.model.banner != null && host.status.startsWith("Cook Mode could not read the answer") : host.status;
 
-        // The switch turns the button off. The other apps have no list that the plugin could write to.
-        Map<String, Object> off = settings("Mealie", "");
-        off.put("appShopping", false);
-        open(off, CookTest.recipe());
-        assert state() == Shopping.State.NONE;
-        for (String app : new String[] {"Tandoor", "Norish", "AnyList"}) assert !new Settings(settings(app, "")).appShopping : app;
+        // Every app has one, and the switch turns the button off.
+        for (String app : new String[] {"Tandoor", "Norish", "Mealie", "AnyList"}) {
+            open(settings(app, ""), CookTest.recipe());
+            assert state() == Shopping.State.ADD : app;
+            open(noList(app), CookTest.recipe());
+            assert state() == Shopping.State.NONE : app;
+        }
         // A to-do list in Home Assistant is used in its place.
+        Map<String, Object> off = noList("Mealie");
         off.put("todoList", LIST);
         open(off, CookTest.recipe());
         cook.shop();
@@ -471,6 +487,87 @@ public final class ShoppingTest {
         open(settings("Mealie", LIST), CookTest.recipe());
         cook.shop();
         assert host.looks == 1 && net.queue.isEmpty();
+    }
+
+    /** An app that takes the lines one by one. What is there when it fails is there, and the next try is about the rest. */
+    static void oneByOne() {
+        RecipeSource.SourceException limit = new RecipeSource.SourceException(RecipeSource.SourceException.Kind.LIMIT, "Norish has had too many requests.");
+        open(settings("Norish", ""), CookTest.recipe());
+        source.lists.add(RecipeSource.ShoppingList.ONLY);
+        source.halfway = limit;
+        source.goBefore = 1;
+        cook.shop();
+        net.runAll();
+        assert state() == Shopping.State.REST && "The ingredients of Pancakes could not all be put on the shopping list.".equals(ui.model.banner) && host.status.equals("Norish has had too many requests.") : state() + " " + host.status;
+        source.halfway = null;
+        cook.refresh();
+        net.runAll();
+        assert source.calls.equals(took("lists", "shop 7 for 4.0 on  without nothing", "shop 7 for 4.0 on  without flour")) && state() == Shopping.State.DONE && ui.model.banner == null : source.calls;
+
+        // All of it once more, and halfway again. The button is then about the rest too, for the servings by then.
+        source.calls.clear();
+        source.halfway = limit;
+        cook.shop();
+        cook.confirm(true);
+        net.runAll();
+        assert state() == Shopping.State.REST && ui.model.banner != null : state();
+        source.halfway = null;
+        cook.changeServings(1);
+        cook.shop();
+        net.runAll();
+        assert source.calls.equals(took("lists", "shop 7 for 4.0 on  without nothing", "lists", "shop 7 for 5.0 on  without flour")) && state() == Shopping.State.DONE && ui.model.banner == null : source.calls;
+        // Once more, and it fails with the first of it. So what is there from before still is, and Try again is about all of it.
+        source.calls.clear();
+        source.halfway = limit;
+        source.goBefore = 0;
+        cook.shop();
+        cook.confirm(true);
+        net.runAll();
+        assert state() == Shopping.State.DONE && ui.model.banner != null : state();
+        source.halfway = null;
+        cook.refresh();
+        net.runAll();
+        assert last(source.calls).equals("shop 7 for 5.0 on  without nothing") && state() == Shopping.State.DONE && ui.model.banner == null : source.calls;
+
+        // A line that changed in the app since goes as it is there by now, and not a second time with the rest.
+        Recipe.Ingredient eggs = line(2, "", "egg", "eggs", "");
+        open(settings("AnyList", ""), of("7", line(200, "g", "flour", "", ""), eggs));
+        source.lists.add(new RecipeSource.ShoppingList("a", "Groceries"));
+        source.recipe = of("7", line(250, "g", "flour", "", ""), eggs);
+        source.halfway = limit;
+        source.goBefore = 1;
+        cook.shop();
+        net.runAll();
+        assert ui.model.banner != null;
+        source.halfway = null;
+        cook.refresh();
+        net.runAll();
+        assert last(source.calls).equals("shop 7 for 2.0 on a without flour") && state() == Shopping.State.DONE : source.calls + " " + state();
+    }
+
+    /** Tandoor's list is one of foods, so a line without one has no place there. Then it is neither sent nor a rest. */
+    static void noPlace() {
+        Recipe.Ingredient flour = line(200, "g", "flour", "", "");
+        Recipe.Ingredient eggs = line(2, "", "egg", "eggs", "");
+        open(settings("Tandoor", ""), of("7", flour, eggs));
+        source.lists.add(RecipeSource.ShoppingList.ONLY);
+        source.takesNo = "egg";
+        openAgain("8");
+        openAgain("7");
+        assert state() == Shopping.State.ADD;
+        cook.shop();
+        net.runAll();
+        assert state() == Shopping.State.DONE : state();
+        source.recipe = of("9", eggs);
+        openAgain("9");
+        assert state() == Shopping.State.NONE : state();
+        cook.shop();
+        assert net.queue.isEmpty();
+        // Any list in Home Assistant takes it.
+        cook.configure(settings("Tandoor", LIST));
+        assert state() == Shopping.State.ADD;
+        cook.shop();
+        assert takesAll().equals(took("2 eggs")) && state() == Shopping.State.DONE;
     }
 
     /** Several lists, and somebody to say which. */
@@ -738,7 +835,7 @@ public final class ShoppingTest {
         open(settings("Tandoor", LIST), CookTest.recipe());
         cook.shop();
         PluginAnswer late = new PluginAnswer(host);
-        cook.configure(settings("Tandoor", ""));
+        cook.configure(noList("Tandoor"));
         assert state() == Shopping.State.NONE;
         late.comes();
         assert !ui.posted(Shopping.NEXT_MS) && ui.model.banner == null;
@@ -762,7 +859,7 @@ public final class ShoppingTest {
         assert ui.model.banner != null;
         cook.configure(smaller);
         assert ui.model.banner != null;
-        cook.configure(settings("Tandoor", ""));
+        cook.configure(noList("Tandoor"));
         assert ui.model.banner == null;
         open(settings("Mealie", ""), CookTest.recipe());
         source.lists.addAll(Arrays.asList(new RecipeSource.ShoppingList("a", "Groceries"), new RecipeSource.ShoppingList("b", "Market")));

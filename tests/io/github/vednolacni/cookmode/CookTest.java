@@ -303,6 +303,11 @@ public final class CookTest {
         /** The app's shopping lists, and whether all of a recipe is on hand when it is to go on one. The recipe is then as the app has it now. */
         final List<ShoppingList> lists = new ArrayList<>();
         boolean allOnHand;
+        /** What goes wrong after so many lines, for an app that takes them one by one, and a food that its list has no place for. */
+        SourceException halfway;
+        int goBefore;
+        String takesNo = "";
+        public boolean takes(Recipe.Ingredient line) { return !line.food.equals(takesNo); }
         /** Something that happens while they are read. */
         Runnable whileListed = () -> {};
         public List<ShoppingList> shoppingLists() throws SourceException { calls.add("lists"); whileListed.run(); if (bug != null) throw bug; if (fail != null) throw fail; return new ArrayList<>(lists); }
@@ -311,16 +316,18 @@ public final class CookTest {
             lists.add(new ShoppingList("made", name));
             return lists.get(lists.size() - 1);
         }
-        public List<Recipe.Ingredient> shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without) throws SourceException {
+        public void shop(String list, String recipeId, double servings, List<Recipe.Ingredient> without, List<Recipe.Ingredient> went) throws SourceException {
             StringBuilder names = new StringBuilder();
             for (Recipe.Ingredient line : without) names.append(" ").append(line.food);
             calls.add("shop " + recipeId + " for " + servings + " on " + list + " without" + (names.length() == 0 ? " nothing" : names));
             if (bug != null) throw bug;
             if (fail != null) throw fail;
-            List<Recipe.Ingredient> went = new ArrayList<>();
             List<Recipe.Ingredient> left = new ArrayList<>(without);
-            if (!allOnHand) for (Recipe.Ingredient line : recipe.ingredients()) if (!line.header && !line.takeFrom(left)) went.add(line);
-            return went;
+            if (!allOnHand) for (Recipe.Ingredient line : recipe.ingredients()) {
+                if (line.header || line.takeFrom(left) || !takes(line)) continue;
+                if (halfway != null && went.size() == goBefore) throw halfway;
+                went.add(line);
+            }
         }
         /** What a picture needs sent along. Tandoor's and Mealie's need nothing, Norish's its key. */
         Map<String, String> headers = Collections.emptyMap();
