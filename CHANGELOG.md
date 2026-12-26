@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0
+
+A recipe's ingredients on your shopping list in one tap: on the one in Tandoor, Norish, Mealie or AnyList, or on any to-do list in Home Assistant. With Mealie also its cookbooks above the recipes, and a search that starts with the names. The ideas are from [Squeaks72](https://github.com/Squeaks72). So far the button has been tried on a tablet with Tandoor only: if something is wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
+
+- **Added** **Add to shopping list** beside a recipe's ingredients. It puts them on your recipe app's own list, with nothing to set up, for the servings you chose. What you tick off stays off the list, and so does what Tandoor or Mealie says you have on hand. With several lists in Mealie or AnyList it asks which one. Once it is all there, a second tap asks before it adds anything again.
+- **Added** the setting **Home Assistant to-do list**. Choose one, such as Bring! or Todoist, and the ingredients go there instead. A food that several lines name is one item.
+- **Added** the setting **Use the recipe app's shopping list**. Turn it off, with no list chosen in Home Assistant, to have no button.
+- **Added** a chip above the recipes for each of your household's cookbooks in Mealie. A search looks inside the one you choose.
+- **Added** a guide in the README, **Shopping list**, on how each app takes a recipe.
+- **Changed** a search in Mealie shows the recipes with every word in their name first, and then the others Mealie finds.
+- **Changed** a few messages in Slovenian are clearer.
+- **Fixed** when the last row of recipes was not full, **Loading…** under it was pushed off the bottom of the screen.
+- **Fixed** when another search or order did not load, the recipes from before stayed on show as if they were its answer.
+
+Tandoor's own list needs a token with the scope `read write`, as the cook log does. AnyList has no official way in, so its list may stop working when AnyList changes something. Everything else stays as it was.
+
 ## 0.9.1
 
 The panel in German. [andreasbrett](https://github.com/andreasbrett) wrote it. It has yet to be seen on a tablet: if a word is cut off or reads wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).

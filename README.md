@@ -376,7 +376,7 @@ A food that several lines name is one item, with its amounts added up. Where a l
 - Once everything is there, the button says **On the shopping list**, for a day or until the kiosk restarts. Another tap asks before it adds it all again. Changing the servings afterwards changes nothing on the list.
 - When something does not get there, the panel says so and the plugin's page says why. **Try again** goes on with what is missing. If the answer only came too late, one item may then be there twice, or in Tandoor and Mealie the recipe.
 
-This is new, and has yet to be tried on a tablet and with a real list. If something is wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
+This is new in 0.10.0. So far it has been tried on a tablet with Tandoor, and with the other apps only against stand-ins. If something is wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
 
 </details>
 
@@ -477,7 +477,7 @@ The plugin is built from the [Kiosk Satellite plugin template](https://github.co
 | `tests-views/` | The real views under Robolectric, with real drawing, touched the way a finger touches them through the whole of cooking, on the screens the kiosks have, down to Android 8.1. The **Views** workflow saves a screenshot of every page. |
 | `docs/DESIGN.md` | How it fits together, what a real cook mode needs, how other recipe apps map, and what comes next. |
 
-It has also been tried by hand on three different kiosk tablets, with self-hosted Tandoor, Norish 0.25 and a current Mealie, from the meal plan and the list of recipes through every step of one to its last page. Of the cards, **Meal plan** and **Cooking now** have been seen on kiosk tablets. **Cooking timers**, the view in Compass, one list with the kiosk's timers, the shopping list and Mealie's cookbooks have not yet. AnyList was tried on a kiosk tablet with a real account by [jbergler](https://github.com/jbergler), who wrote it.
+It has also been tried by hand on three different kiosk tablets, with self-hosted Tandoor, Norish 0.25 and a current Mealie, from the meal plan and the list of recipes through every step of one to its last page. Of the cards, **Meal plan** and **Cooking now** have been seen on kiosk tablets, and the shopping list has been tried on one with Tandoor. **Cooking timers**, the view in Compass, one list with the kiosk's timers, the shopping lists of the other apps and Mealie's cookbooks have not yet. AnyList was tried on a kiosk tablet with a real account by [jbergler](https://github.com/jbergler), who wrote it.
 
 **Build**, with Python 3, JDK 18 or newer and an Android SDK with `platforms;android-35` and `build-tools;35.0.0`:
 

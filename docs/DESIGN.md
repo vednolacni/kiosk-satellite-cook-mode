@@ -185,7 +185,7 @@ A button beside the ingredients takes them to the recipe app's own list, or to a
 
 What it cannot know: whether something that got no answer in time went on the list all the same. It counts as not there, so another try can put one item on it twice, or with Tandoor and Mealie the recipe. That shows on the list, and a missing egg shows only at the stove. Nor does it know what others did on the list since, because it never reads one.
 
-`ShoppingTest` has a stand-in for KS and Home Assistant that is slow, away or refuses. The lists of the four apps are in the tests of their sources, Mealie's as three of its versions keep them and Tandoor's as 1.5 and 2.x do. None of this has met a real list yet.
+`ShoppingTest` has a stand-in for KS and Home Assistant that is slow, away or refuses. The lists of the four apps are in the tests of their sources, Mealie's as three of its versions keep them and Tandoor's as 1.5 and 2.x do. On a tablet it has been tried with Tandoor, and with no other app yet.
 
 ### Commands
 
@@ -310,7 +310,7 @@ Roughly in order of how much they would help.
    - a three-hour soak for memory
    - the kiosk view: what KS's header takes, with tabs and without, on a 480 dp tall screen and upright, a swipe at the edges of the step's words and of the recipes, the timers' strip under Compass, and whether a Quick Controls tile or a link opens it on top
    - the kiosk's timers: how soon after a tap the kiosk has the timer, whether both ever ring, which volume the ring has, and what KS's own screens do meanwhile with each choice of **Show timers as**
-   - the shopping list: how each kind of to-do list in Home Assistant shows the items, how long twenty of them take, and the own list of each recipe app on a real server or account
+   - the shopping list: how each kind of to-do list in Home Assistant shows the items, how long twenty of them take, and the own lists of Norish, Mealie and AnyList on a real server or account
    - the actions, a card's tap and the dock with the view in Compass: how long the view takes to come, against the five seconds after which the window does, and what **Return to center** leaves on the screen while a recipe is being cooked
 2. **Two recipes at once.** Opening another recipe asks first and then forgets the first one's place, though its timers run on and name their own recipe on the strip, in the sheet and in the dock. That name is not saved, as the snapshot has no room for it, so after a restart only the timers of the recipe being cooked have it. A main and a side dish deserve a list of recipes in progress.
 3. **A question before the screen rests.** "Still cooking?" a minute before the idle limit, so the screensaver does not surprise anyone.
