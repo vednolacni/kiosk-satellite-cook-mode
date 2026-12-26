@@ -226,6 +226,8 @@ final class CookView extends FrameLayout {
         questionScroll = new ScrollView(getContext());
         questionScroll.addView(questionLists, new ScrollView.LayoutParams(Parts.MATCH, Parts.WRAP));
         questionScroll.setVisibility(GONE);
+        // The bar stays, since where the lists end at a row's edge nothing else says that there are more.
+        questionScroll.setScrollbarFadingEnabled(false);
         // As high as the lists are, and less only where the card would not fit on the screen.
         LinearLayout.LayoutParams listsAt = new LinearLayout.LayoutParams(Parts.MATCH, Parts.WRAP, 1);
         listsAt.topMargin = parts.px(12);

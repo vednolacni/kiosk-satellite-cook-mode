@@ -95,10 +95,8 @@ final class RecipeScreen implements Screen {
         shop.setMaxLines(2);
         // What a tap has led to is said aloud where a screen reader is on.
         shop.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        float longest = 0;
-        for (String label : new String[] {strings.shop, strings.shopRest, strings.shopping, strings.shopped, strings.shopOnHand}) longest = Math.max(longest, shop.getPaint().measureText(label));
-        int widest = (int) Math.ceil(longest) + shop.getCompoundPaddingStart() + shop.getCompoundPaddingEnd();
-        ingredientsTitle = new Heading(parts.context(), parts.px(12), parts.px(8), parts.text(strings.ingredients, 18, 700, "onSurface", 1), shop, widest);
+        String[] says = {strings.shop, strings.shopRest, strings.shopping, strings.shopped, strings.shopOnHand};
+        ingredientsTitle = new Heading(parts.context(), parts.px(12), parts.px(8), parts.text(strings.ingredients, 18, 700, "onSurface", 1), shop, says);
         ingredients = new IngredientList(parts, actions, "surface");
         start = parts.pill(strings.startCooking, true, actions::startCooking);
         start.setMinHeight(parts.px(64));
@@ -117,7 +115,8 @@ final class RecipeScreen implements Screen {
         summary.addView(hints, parts.wide(8));
         summary.addView(description, parts.wide(8));
         summary.addView(times, parts.wide(8));
-        list.addView(ingredientsTitle, parts.wide(wide ? 4 : 16));
+        // Beside the photo the button is right under the page's own, so it keeps the room between two buttons.
+        list.addView(ingredientsTitle, parts.wide(wide ? 8 : 16));
         list.addView(status, parts.wide(8));
         list.addView(ingredients.view(), parts.wide(6));
 
@@ -217,25 +216,28 @@ final class RecipeScreen implements Screen {
      */
     private static final class Heading extends ViewGroup {
         private final View title;
-        private final View button;
-        private final int widest;
+        private final TextView button;
+        /** All that the button says at one time or another. */
+        private final String[] says;
         private final int beside;
         private final int below;
 
-        Heading(Context context, int beside, int below, View title, View button, int widest) {
+        Heading(Context context, int beside, int below, View title, TextView button, String[] says) {
             super(context);
             this.beside = beside;
             this.below = below;
             this.title = title;
             this.button = button;
-            this.widest = widest;
+            this.says = says;
             addView(title);
             addView(button);
         }
 
-        /** Whether both are in one row at this width. */
+        /** Whether both are in one row at this width. Only for a button that has been measured, since one that has not says nothing of the room its icon takes. */
         private boolean oneRow(int width) {
-            return title.getMeasuredWidth() + beside + widest <= width;
+            float longest = 0;
+            for (String label : says) longest = Math.max(longest, button.getPaint().measureText(label));
+            return title.getMeasuredWidth() + beside + (int) Math.ceil(longest) + button.getCompoundPaddingLeft() + button.getCompoundPaddingRight() <= width;
         }
 
         @Override

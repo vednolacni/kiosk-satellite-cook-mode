@@ -1998,7 +1998,9 @@ public final class ViewsTest {
         View heading = (View) button.getParent();
         assertReadable(label);
         assertTrue(label, button.getHeight() >= theme.px(48) && button.getLeft() >= 0 && button.getRight() <= heading.getWidth());
-        assertEquals(label + " in a row of its own", under, button.getTop() >= find(s.ingredients).getBottom());
+        View title = find(s.ingredients);
+        assertEquals(label + " in a row of its own", under, button.getTop() >= title.getBottom());
+        assertTrue(label + " leaves the title whole", under || button.getLeft() >= title.getRight() + theme.px(8));
         assertEquals("the lines under " + label, height, heading.getHeight());
     }
 
