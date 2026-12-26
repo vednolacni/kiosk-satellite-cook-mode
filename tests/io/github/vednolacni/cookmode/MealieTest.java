@@ -75,6 +75,8 @@ public final class MealieTest {
     /** Which request with a filter from now on goes wrong, or none at zero, and with what status. */
     static volatile int shaking;
     static volatile int shakes = 500;
+    /** Whether every list of recipes goes wrong, with a filter or without. */
+    static volatile boolean listless;
     /** Whether a server cannot say whose the token is just now. */
     static volatile boolean selfless;
     /** Golaž's picture key, which a new picture changes. */
@@ -393,11 +395,26 @@ public final class MealieTest {
             assert kind(() -> shaky.recipes("piškoti", RecipeSource.Order.NAME, 2)) == RecipeSource.SourceException.Kind.SERVER && shaking == 0 : call;
         }
         assert names(shaky.recipes("piškoti", RecipeSource.Order.NAME, 2)).equals(names(second));
-        // One that finds the filter wrong only by then does so each time. The search then starts anew without it.
+        // A search that is read again in vain is still on show as it came, so its other pages come that way too.
+        listless = true;
+        assert kind(() -> shaky.recipes("piškoti", RecipeSource.Order.NAME, 1)) == RecipeSource.SourceException.Kind.SERVER;
+        listless = false;
+        assert names(shaky.recipes("piškoti", RecipeSource.Order.NAME, 2)).equals(names(second));
+        // The answer of another search, which can come late, says nothing of this one.
+        shaking = 1;
+        shaky.recipes("piškoti", RecipeSource.Order.NAME, 1);
+        shaky.recipes("torta", RecipeSource.Order.NAME, 1);
+        requests.clear();
+        shaky.recipes("piškoti", RecipeSource.Order.NAME, 2);
+        assert requests.size() == 1 && !last().contains("queryFilter") : requests;
+        shaky.recipes("piškoti", RecipeSource.Order.NAME, 1);
+        // One that finds the filter wrong only on a later page does so each time. What is on show goes on with it all the
+        // same, and the search starts anew without it.
         shaking = 1;
         shakes = 422;
         assert kind(() -> shaky.recipes("piškoti", RecipeSource.Order.NAME, 2)) == RecipeSource.SourceException.Kind.SERVER;
         shakes = 500;
+        assert names(shaky.recipes("piškoti", RecipeSource.Order.NAME, 2)).equals(names(second));
         requests.clear();
         shaky.recipes("piškoti", RecipeSource.Order.NAME, 1);
         assert requests.size() == 1 && !last().contains("queryFilter") : requests;
@@ -1163,6 +1180,10 @@ public final class MealieTest {
      * words, in the name or the description, and lists the names that hold it as a whole first, as Mealie does on SQLite.
      */
     static void recipeList(String flavor, HttpExchange exchange, Map<String, String> params, boolean v331, boolean v2, boolean before25) throws IOException {
+        if (listless) {
+            send(exchange, 500, "{\"detail\":\"database is locked\"}");
+            return;
+        }
         List<Map<String, Object>> items = new ArrayList<>(all(flavor, v331, v2));
         final String search = params.get("search");
         if (search != null) {

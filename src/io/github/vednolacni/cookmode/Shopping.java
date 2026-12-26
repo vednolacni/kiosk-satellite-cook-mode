@@ -40,8 +40,8 @@ final class Shopping {
         /** What there is to do may be something else now. */
         void changed();
 
-        /** The app has several lists, so somebody has to say which. No answer is an answer too. */
-        void choose(Recipe recipe, List<RecipeSource.ShoppingList> lists, Consumer<RecipeSource.ShoppingList> chosen);
+        /** The app has several lists, so somebody has to say which. No answer is an answer too. False when nobody can be asked now. */
+        boolean choose(Recipe recipe, List<RecipeSource.ShoppingList> lists, Consumer<RecipeSource.ShoppingList> chosen);
 
         /** Not everything went on the list, and why. */
         void failed(Recipe recipe, RecipeSource.SourceException problem);
@@ -82,7 +82,7 @@ final class Shopping {
         /** What is still to go, and what is to stay off the list. */
         final List<Recipe.Ingredient> lines;
         final List<Recipe.Ingredient> without;
-        /** It is all there and goes once more, so what is remembered of the recipe starts anew with the first of it that goes. */
+        /** It is all there and goes once more, so what is remembered of the recipe starts anew with the first of it that goes or proves to be on hand. */
         boolean again;
         /** The app's list it goes on, or null until that is known. */
         String list;
@@ -194,6 +194,8 @@ final class Shopping {
             if (ticked.contains(line) || takeOut(line, gone) != null) without.add(line);
             else if (!line.onHand && says(line)) lines.add(line);
         }
+        // The app may have sent something that the recipe in hand does not have, and would send it once more with the rest.
+        for (Went each : gone) without.add(each.line);
         if (lines.isEmpty()) return;
         Errand errand = new Errand(recipe, servings, lines, without);
         errand.again = again;
@@ -325,9 +327,12 @@ final class Shopping {
                     errand.list = problem.kind == RecipeSource.SourceException.Kind.NOT_FOUND ? null : list;
                     fail(errand, problem);
                 } else if (list == null) {
-                    running.remove(errand.recipe.id);
-                    owner.choose(errand.recipe, lists, each -> chosen(errand, each));
-                    owner.changed();
+                    if (owner.choose(errand.recipe, lists, each -> chosen(errand, each))) {
+                        running.remove(errand.recipe.id);
+                        owner.changed();
+                    } else {
+                        fail(errand, no(RecipeSource.SourceException.Kind.NOT_FOUND, "There are several shopping lists, and nobody was there to choose one."));
+                    }
                 } else {
                     List<Recipe.Ingredient> not = new ArrayList<>(errand.lines);
                     for (Recipe.Ingredient line : bought) line.takeFrom(not);

@@ -2016,7 +2016,8 @@ public final class ViewsTest {
         open();
         tap(find("Goveji golaž"));
         tap(find(s.shop));
-        TextView question = find(s.shopWhich);
+        String which = String.format(s.shopWhich, "Goveji golaž");
+        TextView question = find(which);
         assertInView(question);
         TextView no = find(s.cancel);
         assertInView(no);
@@ -2032,6 +2033,19 @@ public final class ViewsTest {
         assertNamed(card);
         shot("1-lists");
         assertReadable("1-lists");
+        // The longest name there is room for, in the panel's other languages too, leaves the lists enough of the screen.
+        for (String language : new String[] {"English", "Slovenščina", "Français", "Deutsch"}) {
+            String longest = String.format(Strings.of(language, Settings.App.MEALIE).shopWhich, "Pečen piščanec z limono in rožmarinom, n…");
+            question.setText(longest);
+            layout();
+            cutShort(question, Collections.singletonList(Pattern.compile(Pattern.quote(longest))), language);
+            assertInView(question);
+            assertInView(no);
+            assertTrue(language, lists.getHeight() >= theme.px(120));
+        }
+        shot("1-longest");
+        question.setText(which);
+        layout();
 
         // A finger moves them, and a touch beside the card or the no puts nothing on any list.
         float[] at = center(lists);
@@ -2039,11 +2053,11 @@ public final class ViewsTest {
         rest();
         assertTrue(lists.getScrollY() > 0);
         tap(no);
-        assertNull(find(s.shopWhich));
+        assertNull(find(which));
         tap(find(s.shop));
         assertEquals("from the first again", 0, lists.getScrollY());
         tapAt(4, 4);
-        assertNull(find(s.shopWhich));
+        assertNull(find(which));
         assertTrue(kitchen.shopped.isEmpty());
 
         tap(find(s.shop));
@@ -2054,7 +2068,7 @@ public final class ViewsTest {
         shot("2-last");
         assertReadable("2-last");
         tap(last);
-        assertNull(find(s.shopWhich));
+        assertNull(find(which));
         assertEquals(Collections.singletonList("1 for 4.0 on list-7 without 0"), kitchen.shopped);
         assertNotNull(find(s.shopped));
 
@@ -2078,7 +2092,7 @@ public final class ViewsTest {
         open();
         tap(find("Goveji golaž"));
         tap(find(s.shop));
-        assertNotNull(find(s.shopWhich));
+        assertNotNull(find("Which shopping list for Goveji golaž?"));
         ScrollView lists = enclosingScroll(find("Groceries"));
         assertFalse(lists.canScrollVertically(1));
         assertInView(find("Farmers' market"));

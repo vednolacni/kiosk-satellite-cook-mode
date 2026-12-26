@@ -504,9 +504,7 @@ final class Cook implements Ui.Actions {
             planTo = null;
             planProblem = null;
             chooseOn = null;
-            recipes = new ArrayList<>();
-            recipesPage = 0;
-            recipesOf = null;
+            dropRecipes();
             banner = null;
             cookbooks = Collections.emptyList();
             cookbook = "";
@@ -807,7 +805,7 @@ final class Cook implements Ui.Actions {
     private void cameUp() {
         // A read already on its way is waited for, not started over.
         if (!planLoading && (planReadAt < 0 || clock.millis() - planReadAt > PLAN_STALE_MS)) loadPlan();
-        if (recipesPage == 0 && !recipesLoading) loadRecipes(1);
+        needRecipes();
         // Someone may have made a cookbook in the app since, and a kiosk runs for weeks.
         if (!cookbooksLoading && (cookbooksReadAt < 0 || clock.millis() - cookbooksReadAt > PLAN_STALE_MS)) loadCookbooks();
         retryResume();
@@ -1048,19 +1046,26 @@ final class Cook implements Ui.Actions {
                     loadRecipes(1);
                     loadCookbooks();
                 } else {
-                    if (!question.equals(recipesOf)) {
-                        // What is on show answers something else, and the next page of this would go under it.
-                        recipes = new ArrayList<>();
-                        recipesPage = 0;
-                        recipesMore = false;
-                        recipesOf = null;
-                    }
+                    // What is on show may answer something else, and the next page of this would go under it.
+                    if (!question.equals(recipesOf)) dropRecipes();
                     failed(problem, Trouble.LIST);
                 }
                 if (page == Model.Page.HOME) changed();
             }
         });
         if (page == Model.Page.HOME) version++;
+    }
+
+    private void dropRecipes() {
+        recipes = new ArrayList<>();
+        recipesPage = 0;
+        recipesMore = false;
+        recipesOf = null;
+    }
+
+    /** The list, when none is on show or on its way. What was wrong with the last one is said on the first page only, and may have come on another. */
+    private void needRecipes() {
+        if (recipesPage == 0 && !recipesLoading) loadRecipes(1);
     }
 
     /** The app's cookbooks. They only narrow the list, so when they do not come the list's own trouble says enough. */
@@ -1290,10 +1295,16 @@ final class Cook implements Ui.Actions {
         else if (TAB_COOKING.equals(tab)) resumeCooking();
     }
 
-    @Override public synchronized void home() {
-        if (host == null) return;
+    /** Back on the first page. */
+    private void firstPage() {
         page = Model.Page.HOME;
         clearBanner();
+        if (onScreen()) needRecipes();
+    }
+
+    @Override public synchronized void home() {
+        if (host == null) return;
+        firstPage();
         quiet();
         updateAwake();
         changed();
@@ -1660,15 +1671,16 @@ final class Cook implements Ui.Actions {
             Cook.this.changed();
         }
 
-        /** On another page or with another recipe in hand, nobody is asked any more, and the button there does it all again. */
-        @Override public void choose(Recipe of, List<RecipeSource.ShoppingList> lists, Consumer<RecipeSource.ShoppingList> chosen) {
-            if (of != recipe || page != Model.Page.RECIPE || !onScreen() || confirmText != null) return;
+        /** On whichever page the cook is by now, so the question names the recipe. */
+        @Override public boolean choose(Recipe of, List<RecipeSource.ShoppingList> lists, Consumer<RecipeSource.ShoppingList> chosen) {
+            if (!onScreen() || confirmText != null) return false;
             // All at once, since the view may draw at any moment.
             choices = Collections.unmodifiableList(new ArrayList<>(lists));
             Cook.this.chosen = chosen;
-            confirmText = strings.shopWhich;
+            confirmText = String.format(strings.shopWhich, CardData.clip(of.name, TRAIL_MOST));
             askedOn = page;
             askedToShop = true;
+            return true;
         }
 
         @Override public void failed(Recipe of, RecipeSource.SourceException problem) {
@@ -2448,8 +2460,7 @@ final class Cook implements Ui.Actions {
         if (host == null) return;
         boolean wasLink = linkOpen;
         endSession();
-        page = Model.Page.HOME;
-        clearBanner();
+        firstPage();
         if (wasLink) guardCommand("hideOverlayPage");
         // The window closes, and what is still on its way is not wanted any more. The kiosk view stays where the cook put it,
         // on its first page.
@@ -2462,8 +2473,7 @@ final class Cook implements Ui.Actions {
     @Override public synchronized void backToPlan() {
         if (host == null) return;
         endSession();
-        page = Model.Page.HOME;
-        clearBanner();
+        firstPage();
         updateDock();
         updateAwake();
         changed();

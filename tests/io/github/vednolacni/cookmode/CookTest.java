@@ -405,6 +405,7 @@ public final class CookTest {
     public static void main(String[] args) {
         startAndHome();
         cookbooks();
+        missingList();
         kioskView();
         kioskViewHeader();
         olderKioskView();
@@ -1743,6 +1744,71 @@ public final class CookTest {
 
     static String last(List<String> calls) {
         return calls.get(calls.size() - 1);
+    }
+
+    /** A list that does not come: what was on show, and how the first page gets it after all. */
+    static void missingList() {
+        RecipeSource.Cookbook sunday = new RecipeSource.Cookbook("b1", "Sunday");
+        fresh(settings());
+        source.books = new ArrayList<>(Collections.singletonList(sunday));
+        cook.execute("openCookMode");
+        net.runAll();
+        // The next page that does not come, and the same list read again in vain, leave what is on show, and its next page is still the next.
+        int shown = ui.model.recipes.size();
+        source.fail = down();
+        for (boolean again : new boolean[] {false, true}) {
+            if (again) cook.refresh();
+            else cook.loadMore();
+            net.runAll();
+            assert Strings.ENGLISH.problemNetwork.equals(ui.model.banner) && ui.model.recipes.size() == shown && ui.model.recipesMore : again;
+        }
+        source.fail = null;
+        cook.loadMore();
+        net.runAll();
+        assert last(source.calls).startsWith("recipes") && last(source.calls).endsWith(" 2") : source.calls;
+
+        // Another list does not come while the cook is in a recipe, and nothing is said of it there. Whichever way back to
+        // the first page asks for it again, in the kiosk view too, which End cooking leaves open.
+        for (int way = 0; way < 3; way++) {
+            if (way == 2) {
+                cook.close();
+                ui.actions.viewShown(Collections.<String>emptyList());
+            }
+            cook.showOrder(RecipeSource.Order.RECENT);
+            net.runAll();
+            RecipeSource.Summary first = ui.model.recipes.get(0);
+            cook.showCookbook(sunday);
+            Runnable list = net.queue.remove(0);
+            cook.openRecipe(first);
+            net.runAll();
+            source.fail = down();
+            list.run();
+            source.fail = null;
+            assert ui.model.page == Model.Page.RECIPE && ui.model.banner == null;
+            if (way == 0) cook.home();
+            else if (way == 1) cook.backToPlan();
+            else cook.endCooking();
+            assert ui.model.page == Model.Page.HOME && ui.model.recipesLoading : way;
+            net.runAll();
+            assert "recipes  NAME 1 in b1".equals(last(source.calls)) && ui.model.recipes.size() == 1 && ui.model.banner == null : source.calls;
+            // One that is there is not read again.
+            cook.openRecipe(first);
+            net.runAll();
+            cook.home();
+            assert net.queue.isEmpty();
+        }
+
+        // With nobody to see it, it waits until the panel opens.
+        fresh(settings());
+        net.runAll();
+        cook.execute("endCooking");
+        assert net.queue.isEmpty();
+        cook.execute("openCookMode");
+        assert ui.model.recipesLoading;
+        // On its way, it is not asked for twice.
+        int waiting = net.queue.size();
+        cook.home();
+        assert net.queue.size() == waiting;
     }
 
     /** The app's cookbooks over the list: one chosen at a time, and none that the app no longer has. */

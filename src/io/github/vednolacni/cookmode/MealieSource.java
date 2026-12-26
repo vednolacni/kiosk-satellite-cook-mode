@@ -112,8 +112,8 @@ final class MealieSource implements RecipeSource {
     private volatile int recent;
     /** This server refused to look for words in the names alone, so a search goes to it as it is. */
     private volatile boolean plainSearch;
-    /** The search whose first page came without the names first, so that its other pages do too. */
-    private volatile String plainAsked = "";
+    /** The searches whose first page came without the names first, so that their other pages do too. */
+    private final Set<String> plainAsked = Collections.synchronizedSet(new HashSet<>());
     /** This server takes a recipe for a shopping list only at the older of the two places, one recipe at a time. */
     private volatile boolean olderShopping;
     /** The cookbooks with no filter of their own, which hold every recipe. */
@@ -305,12 +305,17 @@ final class MealieSource implements RecipeSource {
             if (!ID.matcher(cookbook).matches()) throw noCookbook();
             asked += "&cookbook=" + cookbook;
         }
+        List<String> words = nameWords(text);
+        if (words.isEmpty()) return page(list(asked, order, number), inBook, number);
         String search = order + asked;
-        boolean plain = plainSearch || (number > 1 && search.equals(plainAsked));
-        List<String> words = plain ? Collections.<String>emptyList() : nameWords(text);
-        Page found = words.isEmpty() ? null : namesFirst(words, asked, order, inBook, number);
-        if (number == 1) plainAsked = found == null ? search : "";
-        return found != null ? found : page(list(asked, order, number), inBook, number);
+        Page found = (number == 1 ? plainSearch : plainAsked.contains(search)) ? null : namesFirst(words, asked, order, inBook, number);
+        boolean plain = found == null;
+        if (plain) found = page(list(asked, order, number), inBook, number);
+        if (number == 1) {
+            if (plain) plainAsked.add(search);
+            else plainAsked.remove(search);
+        }
+        return found;
     }
 
     /**
