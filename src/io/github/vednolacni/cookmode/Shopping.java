@@ -308,6 +308,10 @@ final class Shopping {
         final String name = strings.shoppingList;
         final List<Recipe.Ingredient> without = new ArrayList<>(errand.without);
         owner.background(() -> {
+            synchronized (lock) {
+                // It had to wait for its turn, and the ingredients may go another way by now.
+                if (!runs(errand)) return;
+            }
             String list = chosen;
             List<RecipeSource.ShoppingList> lists = Collections.emptyList();
             RecipeSource.SourceException problem = null;

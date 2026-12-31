@@ -121,6 +121,7 @@ public final class ShoppingTest {
         items();
         homeAssistant();
         halfway();
+        behind();
         inTheWay();
         onHand();
         ownList();
@@ -318,6 +319,64 @@ public final class ShoppingTest {
         assert "The ingredients of Pancakes could not all be put on the shopping list.".equals(ui.model.banner) : ui.model.banner;
         cook.refresh();
         assert ui.model.banner == null && host.looks == 2 && host.sent().equals(took("200 g flour, sifted")) && !net.queue.isEmpty();
+    }
+
+    /** Something else fails first, and then the banner of the shopping comes over its own. Try again is about both. */
+    static void behind() {
+        RecipeSource.SourceException down = new RecipeSource.SourceException(RecipeSource.SourceException.Kind.SERVER, "Mealie answered 500.");
+        String trouble = "The ingredients of Pancakes could not all be put on the shopping list.";
+        // The next recipe does not come, so its page has nothing on it but the banner.
+        open(settings("Mealie", ""), CookTest.recipe());
+        source.lists.add(new RecipeSource.ShoppingList("a", "Groceries"));
+        cook.shop();
+        Runnable first = net.queue.remove(0);
+        source.fail = down;
+        cook.openRecipe(new RecipeSource.Summary("8", "Dough", "", 30));
+        net.runAll();
+        assert ui.model.recipe == null && !ui.model.recipeLoading && ui.model.banner != null && !trouble.equals(ui.model.banner) : ui.model.banner;
+        first.run();
+        assert trouble.equals(ui.model.banner) : ui.model.banner;
+        source.fail = null;
+        source.calls.clear();
+        source.recipe = of("8", line(1, "l", "milk", "", ""));
+        cook.refresh();
+        assert ui.model.recipeLoading && ui.model.banner == null;
+        net.runAll();
+        assert source.calls.equals(took("lists", "shop 7 for 4.0 on a without nothing", "recipe 8", "viewed 8")) : source.calls;
+        assert ui.model.recipe == source.recipe && ui.model.banner == null && !host.statusError : host.status;
+
+        // One that is still on its way is not asked for twice.
+        open(settings("Mealie", ""), CookTest.recipe());
+        source.lists.add(new RecipeSource.ShoppingList("a", "Groceries"));
+        cook.shop();
+        first = net.queue.remove(0);
+        cook.openRecipe(new RecipeSource.Summary("8", "Dough", "", 30));
+        source.fail = down;
+        first.run();
+        source.fail = null;
+        assert trouble.equals(ui.model.banner) && ui.model.recipeLoading;
+        source.calls.clear();
+        cook.refresh();
+        net.runAll();
+        assert source.calls.equals(took("recipe 8", "viewed 8", "lists", "shop 7 for 4.0 on a without nothing")) && ui.model.recipe != null : source.calls;
+
+        // The meal could not be recorded either.
+        open(settings("Tandoor", LIST), CookTest.recipe());
+        cook.shop();
+        cook.startCooking();
+        while (ui.model.page != Model.Page.FINISH) cook.next();
+        source.fail = down;
+        cook.logCooked();
+        net.runAll();
+        assert ui.model.banner != null && !trouble.equals(ui.model.banner) : ui.model.banner;
+        host.sent();
+        host.answers(false, null);
+        assert trouble.equals(ui.model.banner) : ui.model.banner;
+        source.fail = null;
+        source.calls.clear();
+        cook.refresh();
+        net.runAll();
+        assert source.calls.equals(took("cooked 7 4.0")) && ui.model.logged && host.looks == 2 && host.sent().equals(took("200 g flour, sifted")) && ui.model.banner == null : source.calls;
     }
 
     /** What Home Assistant says of the list before anything is sent, and a kiosk with too much to do. */
@@ -978,6 +1037,19 @@ public final class ShoppingTest {
         source.whileListed = () -> cook.configure(settings("Mealie", LIST));
         net.runAll();
         assert source.calls.equals(took("lists")) && state() == Shopping.State.ADD && ui.model.banner == null : source.calls;
+
+        // The same when a list was chosen, and what goes on it was still waiting for its turn.
+        for (String app : new String[] {"Mealie", "AnyList"}) {
+            open(settings(app, ""), CookTest.recipe());
+            source.lists.addAll(Arrays.asList(new RecipeSource.ShoppingList("a", "Groceries"), new RecipeSource.ShoppingList("b", "Market")));
+            cook.shop();
+            net.runAll();
+            cook.choose(source.lists.get(0));
+            source.calls.clear();
+            cook.configure(settings(app, LIST));
+            net.runAll();
+            assert source.calls.isEmpty() && state() == Shopping.State.ADD && ui.model.banner == null : app + " " + source.calls;
+        }
 
         // A new token for the same server leaves what is on the list, and ends what was on its way through the old one.
         open(settings("Mealie", ""), CookTest.recipe());

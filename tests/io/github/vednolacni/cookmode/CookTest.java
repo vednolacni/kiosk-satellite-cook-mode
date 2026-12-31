@@ -3462,9 +3462,12 @@ public final class CookTest {
         net.runAll();
         assert ui.model.page == Model.Page.FINISH && !ui.model.logged && ui.model.canLogCooked && Strings.ENGLISH.problemNetwork.equals(ui.model.banner);
         source.fail = null;
+        source.calls.clear();
         cook.refresh();
         net.runAll();
         assert ui.model.logged && !ui.model.canLogCooked && ui.model.banner == null;
+        // The server is back, so the first page is read again too, for when the cook comes to it.
+        assert source.calls.contains("cooked 7 4.0") && source.calls.contains("recipes  NAME 1") : source.calls;
     }
 
     /** With the view up under a screensaver nothing may happen that nobody can see. */

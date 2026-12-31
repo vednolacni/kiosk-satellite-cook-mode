@@ -1343,19 +1343,15 @@ final class Cook implements Ui.Actions {
 
     @Override public synchronized void refresh() {
         if (host == null) return;
-        if (bannerOwner == Trouble.SHOP) {
-            // Whatever page it is said on, the shopping is what did not work. The first page has a button of its own to read
-            // everything again, which means the plan and the recipes too.
-            clearBanner();
-            shopping.retry();
-            if (page != Model.Page.HOME) {
-                changed();
-                return;
-            }
-        }
+        // Whatever page it is said on, the shopping is what did not work. The first page has a button of its own to read
+        // everything again, which means the plan and the recipes too. What another page still lacks may have said so before
+        // the shopping's banner came over that, so it is asked for as well.
+        boolean shop = bannerOwner == Trouble.SHOP;
         clearBanner();
-        if (page == Model.Page.RECIPE && recipe == null && !recipeId.isEmpty()) loadRecipe();
-        else {
+        if (shop) shopping.retry();
+        if (page == Model.Page.RECIPE && recipe == null && !recipeId.isEmpty()) {
+            if (!recipeLoading) loadRecipe();
+        } else if (!shop || page == Model.Page.HOME) {
             loadPlan();
             loadRecipes(1);
             loadCookbooks();
