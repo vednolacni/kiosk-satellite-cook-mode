@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.1
+
+Corrections to the shopping button and to Mealie's search and cookbooks, which came with 0.10.0. They were found by going through the code once more, and have been tried with stand-ins for the recipe apps, not yet on a tablet: if something is wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
+
+- **Fixed** a search in Mealie failed with "This address does not lead to Mealie's API" when a firewall in front of Mealie took it for an attack. The search now goes on without the names first, as in 0.9.1.
+- **Fixed** the cookbooks of other households in Mealie showed for a few minutes when Mealie once failed to say whose the token is.
+- **Fixed** **Try again** did nothing for a recipe that had not loaded, or a meal that was not recorded, once the shopping for a recipe had failed too.
+- **Fixed** ingredients could still go on the list chosen in the panel after the settings had sent them elsewhere.
+- **Fixed** with Tandoor 1.5, a recipe saved with 0 servings left an empty entry on the shopping list at each try. Nothing is sent now, and the plugin's page says why.
+- **Fixed** on a narrow screen with large text, the ingredients moved when the words on the shopping button changed.
+- **Changed** the README says how to have no button when a list in Home Assistant is chosen, and that ingredients read aloud by Home Assistant's voice go there.
+
+Everything else stays as it was.
+
 ## 0.10.0
 
 A recipe's ingredients on your shopping list in one tap: on the one in Tandoor, Norish, Mealie or AnyList, or on any to-do list in Home Assistant. With Mealie also its cookbooks above the recipes, and a search that starts with the names. The ideas are from [Squeaks72](https://github.com/Squeaks72). So far the button has been tried on a tablet with Tandoor only: if something is wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
