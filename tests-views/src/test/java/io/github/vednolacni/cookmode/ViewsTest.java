@@ -3240,8 +3240,9 @@ public final class ViewsTest {
             if (ground == null) {
                 failed.add("\"" + text.getText() + "\" has nothing solid under it");
             } else {
-                float sp = text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity;
-                boolean large = sp >= 24 || sp >= 18.66f && weightOf(text.getTypeface()) >= 700;
+                // As large as it is on the screen, whatever part of that the tablet's own text size has.
+                float size = text.getTextSize() / text.getResources().getDisplayMetrics().density;
+                boolean large = size >= 24 || size >= 18.66f && weightOf(text.getTypeface()) >= 700;
                 List<Integer> colors = new ArrayList<>();
                 colors.add(text.getCurrentTextColor());
                 // A part in a color of its own, such as an ingredient's unit, has to read as well.
@@ -3251,7 +3252,7 @@ public final class ViewsTest {
                 }
                 for (int color : colors) {
                     double ratio = contrast(over(color, ground), ground);
-                    if (ratio < (large ? 3 : 4.5)) failed.add(String.format(Locale.ROOT, "\"%s\" %.2f:1 at %.1f sp", text.getText(), ratio, sp));
+                    if (ratio < (large ? 3 : 4.5)) failed.add(String.format(Locale.ROOT, "\"%s\" %.2f:1 at %.1f dp", text.getText(), ratio, size));
                 }
             }
         }
