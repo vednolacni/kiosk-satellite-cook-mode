@@ -358,7 +358,7 @@ A button beside a recipe's ingredients puts them on a shopping list, for the ser
 | Mealie | On top of what waits on the list already. With several lists the button asks which one, and with none it makes one. |
 | AnyList | Each food as a new item, even when the list has it already. With several lists the button asks which one. |
 
-To have no button, turn off **Use the recipe app's shopping list**.
+To have no button, turn off **Use the recipe app's shopping list** and leave **Home Assistant to-do list** empty.
 
 **On a to-do list in Home Assistant instead,** with any of the recipe apps:
 
@@ -442,7 +442,7 @@ The **Install in Kiosk Satellite** button does the same in your kiosk's remote a
 
 ## Where data goes
 
-Cook Mode talks to your own recipe server, with your token or key, or to AnyList, with your email and password, and loads the pictures from wherever your recipe app keeps them. Home Assistant gets the words of a step only if you choose its voice, the recipe and the step only if you turn ESPHome entities on, the timers only with those or with **Use the kiosk's timers**, and a recipe's ingredients only when you put them on one of its lists. Nothing goes anywhere else, and there is no telemetry.
+Cook Mode talks to your own recipe server, with your token or key, or to AnyList, with your email and password, and loads the pictures from wherever your recipe app keeps them. Home Assistant gets the steps and ingredients that are read aloud only if you choose its voice, the recipe and the step only if you turn ESPHome entities on, the timers only with those or with **Use the kiosk's timers**, and the ingredients to buy only when you put them on one of its lists. Nothing goes anywhere else, and there is no telemetry.
 
 <details>
 <summary><b>What goes where, exactly</b></summary>
