@@ -32,10 +32,11 @@ import java.util.*;
  * 3.30, the snack, drink and dessert types from 3.7, last made for each household and field names in camelCase to
  * order by from 2.5, lines kept as text only (settings.disableAmount) until 3.1, and a filter that a cookbook with none
  * of its own makes Mealie drop, at least until 3.0. The v2.2 server also knows no last made to order by, so every
- * fallback is tried. The names server has recipes enough to look through by name, and the plain one takes no filter on
- * the names. A recipe goes on a shopping list at a place of its own for several at once, which v2.3 does not have, and
- * only v3.31 leaves out by itself what is on hand. The answers follow Mealie's OpenAPI description, documentation and
- * release notes, and how it was seen to answer; nothing of Mealie's own code is in here.
+ * fallback is tried. The names server has recipes enough to look through by name, the plain one takes no filter on the
+ * names, and the walled one has a firewall in front of it that lets none through. A recipe goes on a shopping list at a
+ * place of its own for several at once, which v2.3 does not have, and only v3.31 leaves out by itself what is on hand.
+ * The answers follow Mealie's OpenAPI description, documentation and release notes, and how it was seen to answer;
+ * nothing of Mealie's own code is in here.
  *
  * The JDK's HttpURLConnection refuses PATCH, which Android's sends, so http goes through Wire here, a plain HTTP/1.1
  * connection of the test's own that sends any method as it is. The servers see the method that went on the wire.
@@ -75,6 +76,8 @@ public final class MealieTest {
     /** Which request with a filter from now on goes wrong, or none at zero, and with what status. */
     static volatile int shaking;
     static volatile int shakes = 500;
+    /** Whether the firewall lets nothing through, with a filter or without. */
+    static volatile boolean shutOut;
     /** Whether every list of recipes goes wrong, with a filter or without. */
     static volatile boolean listless;
     /** Something that happens while the next list with a filter is on its way. */
@@ -94,7 +97,7 @@ public final class MealieTest {
             }
         } : null);
         for (String flavor : new String[] {"v3.31", "v3.0", "v2.3", "v2.2", "nightly", "proxy", "web", "gate", "broken", "failing", "strict", "refusing", "revoked", "echo",
-            "readonly", "noslug", "renamed", "vanishing", "names", "plain", "alone", "long", "lapsed"}) {
+            "readonly", "noslug", "renamed", "vanishing", "names", "plain", "walled", "alone", "long", "lapsed"}) {
             start(flavor);
         }
         try {
@@ -374,6 +377,36 @@ public final class MealieTest {
         assert requests.size() == 2 && requests.get(1).equals("plain GET /api/recipes?page=1&perPage=24&search=ri%C4%8Det&orderBy=name&orderDirection=asc token ") : requests;
         plain.recipes("golaž", RecipeSource.Order.NAME, 1);
         assert requests.size() == 3 : requests;
+        // Nor is a firewall in front of Mealie set off again, once the search has got through it without the filter.
+        MealieSource walled = source("walled");
+        requests.clear();
+        assert names(walled.recipes("ričet", RecipeSource.Order.NAME, 1)).equals(Collections.singletonList("Ričet"));
+        assert requests.size() == 2 && requests.get(1).equals("walled GET /api/recipes?page=1&perPage=24&search=ri%C4%8Det&orderBy=name&orderDirection=asc token ") : requests;
+        walled.recipes("golaž", RecipeSource.Order.NAME, 1);
+        assert requests.size() == 3 && !last().contains("queryFilter") : requests;
+        // One that lets nothing through says nothing about the filter, so the next search tries with the names again.
+        MealieSource shut = source("walled");
+        shutOut = true;
+        requests.clear();
+        assert kind(() -> shut.recipes("juha", RecipeSource.Order.NAME, 1)) == RecipeSource.SourceException.Kind.NOT_API && requests.size() == 2 : requests;
+        shutOut = false;
+        requests.clear();
+        shut.recipes("juha", RecipeSource.Order.NAME, 1);
+        assert requests.size() == 2 && requests.get(0).contains("queryFilter") : requests;
+        // It can refuse either part of the search, with another status, and in JSON as Mealie would. Too many requests are
+        // not the filter's fault either.
+        for (int status : new int[] {401, 403, 404, 406, 429}) {
+            for (int call = 1; call <= 2; call++) {
+                MealieSource picky = source("names");
+                shaking = call;
+                shakes = status;
+                requests.clear();
+                assert picky.recipes("juha gob", RecipeSource.Order.NAME, 1).total == 5 && shaking == 0 && requests.size() == call + 1 && !last().contains("queryFilter") : status + " " + requests;
+                requests.clear();
+                assert picky.recipes("juha gob", RecipeSource.Order.NAME, 1).total == 5 && requests.get(0).contains("queryFilter") == (status == 429) : status + " " + requests;
+            }
+        }
+        shakes = 500;
         // A server that fails with the filter only now and then: a search stays the way its first page went, since the
         // pages of the one say nothing of those of the other.
         MealieSource shaky = source("names");
@@ -460,6 +493,13 @@ public final class MealieTest {
         // Whose the token is does not change, so it is asked for once.
         requests.clear();
         assert mealie.cookbooks().equals(books) && requests.size() == 1 : requests;
+        // When nobody can say it just then, no cookbooks come, rather than everybody's, and the next time they do.
+        MealieSource unsure = source("v3.31");
+        requests.clear();
+        selfless = true;
+        assert kind(unsure::cookbooks) == RecipeSource.SourceException.Kind.SERVER && last().equals("v3.31 GET /api/users/self token ") : requests;
+        selfless = false;
+        assert unsure.cookbooks().equals(books) : unsure.cookbooks();
 
         requests.clear();
         RecipeSource.Page sunday = mealie.recipes("", RecipeSource.Order.NAME, SUNDAY, 1);
@@ -473,6 +513,10 @@ public final class MealieTest {
         // One that is gone, and an id that never was one, which is not sent.
         assert kind(() -> mealie.recipes("", RecipeSource.Order.NAME, MISSING, 1)) == RecipeSource.SourceException.Kind.NOT_FOUND;
         assert kind(() -> mealie.recipes("juha", RecipeSource.Order.NAME, MISSING, 1)) == RecipeSource.SourceException.Kind.NOT_FOUND;
+        // Which is no trouble with the filter, so the next search looks for the names first as before.
+        requests.clear();
+        mealie.recipes("golaž", RecipeSource.Order.NAME, SUNDAY, 1);
+        assert requests.size() == 2 && requests.get(0).contains("queryFilter") : requests;
         int before = requests.size();
         assert kind(() -> mealie.recipes("", RecipeSource.Order.NAME, "x&y=1", 1)) == RecipeSource.SourceException.Kind.NOT_FOUND && requests.size() == before;
 
@@ -953,6 +997,13 @@ public final class MealieTest {
             case "web":
                 send(exchange, 200, "<!DOCTYPE html><html><body>Home</body></html>");
                 return;
+            case "walled":
+                // A filter reads like an attack on a database.
+                if (shutOut || (query != null && query.contains("queryFilter="))) {
+                    send(exchange, 403, "<html><head><title>403 Forbidden</title></head><body><h1>This request was blocked</h1></body></html>");
+                    return;
+                }
+                break;
             case "gate":
                 send(exchange, 401, "<html><body>Sign in to continue</body></html>");
                 return;

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -111,7 +112,7 @@ final class MealieSource implements RecipeSource {
     private volatile String householdSlug;
     /** Which of RECENT this server takes, as far as the source has learned. */
     private volatile int recent;
-    /** This server refused to look for words in the names alone, so a search goes to it as it is. */
+    /** This server, or something in front of it, refuses to look for words in the names alone, so a search goes to it as it is. */
     private volatile boolean plainSearch;
     /** The search whose first page came without the names first, so that its other pages do too. */
     private volatile String plainAsked = "";
@@ -312,9 +313,14 @@ final class MealieSource implements RecipeSource {
         if (words.isEmpty()) return page(list(asked, order, number), inBook, number);
         String search = order + asked;
         int begun = number == 1 ? searches.incrementAndGet() : 0;
-        Page found = (number == 1 ? plainSearch : search.equals(plainAsked)) ? null : namesFirst(words, asked, order, inBook, number);
+        AtomicBoolean turnedAway = new AtomicBoolean();
+        Page found = (number == 1 ? plainSearch : search.equals(plainAsked)) ? null : namesFirst(words, asked, order, inBook, number, turnedAway);
         boolean plain = found == null;
-        if (plain) found = page(list(asked, order, number), inBook, number);
+        if (plain) {
+            found = page(list(asked, order, number), inBook, number);
+            // The same search got through without the filter, so it was the filter that was turned away.
+            if (turnedAway.get()) plainSearch = true;
+        }
         if (number == 1 && begun == searches.get()) plainAsked = plain ? search : "";
         return found;
     }
@@ -325,10 +331,11 @@ final class MealieSource implements RecipeSource {
      * soup would begin with whatever has chicken in it. The two parts are the same search with a filter that every recipe
      * passes in one of them only, so together they are what Mealie finds, each recipe once.
      *
-     * @return null when this server does not take the filter, which only the first page says. On a later one that is
-     *     trouble like any other, since the same page of a plain search would leave out recipes that no page has shown.
+     * @param turnedAway set when the filter was refused with an answer that may be about something else
+     * @return null when the filter was refused, which only the first page says. On a later one that is trouble like any
+     *     other, since the same page of a plain search would leave out recipes that no page has shown.
      */
-    private Page namesFirst(List<String> words, String asked, Order order, boolean inBook, int number) throws SourceException {
+    private Page namesFirst(List<String> words, String asked, Order order, boolean inBook, int number, AtomicBoolean turnedAway) throws SourceException {
         StringBuilder every = new StringBuilder();
         StringBuilder missing = new StringBuilder();
         for (String word : words) {
@@ -340,14 +347,14 @@ final class MealieSource implements RecipeSource {
             missing.append("nameNormalized NOT LIKE \"%").append(word).append("%\"");
         }
         Http.Response response = list(asked + "&queryFilter=" + encode(every.toString()), order, number);
-        if (refusedFilter(response) && number == 1) return null;
+        if (refusedFilter(response, turnedAway) && number == 1) return null;
         Page named = page(response, inBook, number);
         int pages = (named.total + PAGE_SIZE - 1) / PAGE_SIZE;
         if (number < pages) return new Page(named.items, true, named.total);
         // The others begin on the last page of the names, which is seldom full, and go on from there.
         int next = number - Math.max(0, pages - 1);
         response = list(asked + "&queryFilter=" + encode(missing.toString()), order, next);
-        if (refusedFilter(response) && number == 1) return null;
+        if (refusedFilter(response, turnedAway) && number == 1) return null;
         Page others = page(response, inBook, next);
         List<Summary> items = new ArrayList<>(named.items);
         items.addAll(others.items);
@@ -355,12 +362,16 @@ final class MealieSource implements RecipeSource {
     }
 
     /**
-     * Whether Mealie did not take the filter on the names, for whatever reason. The search then goes as it is, and says
-     * any trouble it has itself. One Mealie calls wrong it would call wrong each time, so that is remembered.
+     * Whether the filter on the names was refused, for whatever reason. The search then goes as it is, and says any
+     * trouble it has itself. One Mealie calls wrong it would call wrong each time, so that is remembered. A firewall in
+     * front of Mealie can turn it away too, since it reads like an attack on a database. That is remembered only once
+     * the same search got through without it, as a bad token or a cookbook that is gone would stop that one as well, and
+     * not after too many requests, which say nothing about the filter.
      */
-    private boolean refusedFilter(Http.Response response) {
-        if (response.ok() || response.status == 401 || response.status == 403 || response.status == 404) return false;
+    private boolean refusedFilter(Http.Response response, AtomicBoolean turnedAway) {
+        if (response.ok()) return false;
         if (response.status == 400 || response.status == 422) plainSearch = true;
+        else if (response.status < 500 && response.status != 429) turnedAway.set(true);
         return true;
     }
 
@@ -459,15 +470,9 @@ final class MealieSource implements RecipeSource {
         return shown;
     }
 
-    /** The token's household, or an empty string when the server does not say. */
-    private String household() {
-        if (householdId == null) {
-            try {
-                user();
-            } catch (SourceException unsaid) {
-                return "";
-            }
-        }
+    /** The token's household, or an empty string when the server names none. One that cannot be asked just now is trouble. */
+    private String household() throws SourceException {
+        if (householdId == null) user();
         String household = householdId;
         return household == null ? "" : household;
     }
