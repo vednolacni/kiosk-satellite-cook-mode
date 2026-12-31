@@ -1967,7 +1967,15 @@ public final class ViewsTest {
         shoppingButton("shopping-port", false);
     }
 
-    private void shoppingButton(String shots, boolean dark) throws RecipeSource.SourceException {
+    /** Large text on a phone gives one label a second line and not the next, which must not move the lines under it. */
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi", fontScale = 1.3f)
+    public void theShoppingButtonInLargeTextOnAPhone() throws RecipeSource.SourceException {
+        assertTrue("a label that makes the button taller", shoppingButton("shopping-phone-large", false));
+    }
+
+    /** @return whether the button was taller with one label than with another, in any language */
+    private boolean shoppingButton(String shots, boolean dark) throws RecipeSource.SourceException {
+        boolean uneven = false;
         for (String language : new String[] {"English", "Slovenščina", "Français", "Deutsch"}) {
             if (cook != null) cook.stop();
             content.removeAllViews();
@@ -1981,6 +1989,7 @@ public final class ViewsTest {
             reveal(button);
             shot("1-add");
             shopping(button, s.shop, height, under);
+            int tall = button.getHeight();
 
             List<Recipe.Ingredient> lines = new ArrayList<>();
             for (Recipe.Ingredient line : kitchen.recipe("1").ingredients()) if (!line.header) lines.add(line);
@@ -1988,6 +1997,7 @@ public final class ViewsTest {
             settle();
             shot("2-rest");
             shopping(button, s.shopRest, height, under);
+            uneven |= button.getHeight() != tall;
             for (int i = 1; i < lines.size(); i++) cook.toggle(lines.get(i));
             settle();
             assertFalse("nothing to do", button.isEnabled());
@@ -2003,6 +2013,7 @@ public final class ViewsTest {
             shot("5-done");
             shopping(button, s.shopped, height, under);
         }
+        return uneven;
     }
 
     /** The button says this, is a whole one in the place it had, and what stands under it has not moved. */

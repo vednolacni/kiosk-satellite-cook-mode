@@ -89,14 +89,11 @@ final class RecipeScreen implements Screen {
         servings.addView(plus);
 
         status = parts.text("", 16, 400, "onSurfaceVariant", 0);
-        shop = parts.pill(strings.shop, "mdi:cart-plus", false, actions::shop);
-        shop.setMinHeight(parts.px(48));
-        // A long language takes a second line on a narrow screen rather than losing its end.
-        shop.setMaxLines(2);
+        shop = shopButton(strings, actions::shop);
         // What a tap has led to is said aloud where a screen reader is on.
         shop.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         String[] says = {strings.shop, strings.shopRest, strings.shopping, strings.shopped, strings.shopOnHand};
-        ingredientsTitle = new Heading(parts.context(), parts.px(12), parts.px(8), parts.text(strings.ingredients, 18, 700, "onSurface", 1), shop, says);
+        ingredientsTitle = new Heading(parts.context(), parts.px(12), parts.px(8), parts.text(strings.ingredients, 18, 700, "onSurface", 1), shop, shopButton(strings, () -> {}), says);
         ingredients = new IngredientList(parts, actions, "surface");
         start = parts.pill(strings.startCooking, true, actions::startCooking);
         start.setMinHeight(parts.px(64));
@@ -191,6 +188,14 @@ final class RecipeScreen implements Screen {
         ingredients.show(model);
     }
 
+    private TextView shopButton(Strings strings, Runnable action) {
+        TextView button = parts.pill(strings.shop, "mdi:cart-plus", false, action);
+        button.setMinHeight(parts.px(48));
+        // A long language takes a second line on a narrow screen rather than losing its end.
+        button.setMaxLines(2);
+        return button;
+    }
+
     /** The button that puts the ingredients on a shopping list says what became of that too, and is no button while there is nothing to do. */
     private void showShopping(Shopping.State state, Strings strings) {
         if (state == shownShopping) return;
@@ -213,22 +218,31 @@ final class RecipeScreen implements Screen {
      * The ingredients' title with a button at the other end of its row, or under it where a narrow screen or a long
      * language leaves too little room for both. The button's longest label decides, not the one it has now: ticking off
      * the first ingredient changes the label, and the lines under it must stay under the finger that goes on to the next.
+     * Under the title the button has the room of its tallest label for the same reason.
      */
     private static final class Heading extends ViewGroup {
         private final View title;
         private final TextView button;
+        /** Another button like it, which is never on show. The labels are tried on this one. */
+        private final TextView ruler;
         /** All that the button says at one time or another. */
         private final String[] says;
         private final int beside;
         private final int below;
+        /** How tall the tallest label makes the button, and at which width that was. */
+        private int tallest;
+        private int triedAt = -1;
 
-        Heading(Context context, int beside, int below, View title, TextView button, String[] says) {
+        Heading(Context context, int beside, int below, View title, TextView button, TextView ruler, String[] says) {
             super(context);
             this.beside = beside;
             this.below = below;
             this.title = title;
             this.button = button;
+            this.ruler = ruler;
             this.says = says;
+            // A text view in no layout asks for these when its words change.
+            ruler.setLayoutParams(new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
             addView(title);
             addView(button);
         }
@@ -240,6 +254,20 @@ final class RecipeScreen implements Screen {
             return title.getMeasuredWidth() + beside + (int) Math.ceil(longest) + button.getCompoundPaddingLeft() + button.getCompoundPaddingRight() <= width;
         }
 
+        /** How tall the button is at this width with the label that makes it the tallest. */
+        private int tallest(int width, int most, int any) {
+            if (width != triedAt) {
+                triedAt = width;
+                tallest = 0;
+                for (String label : says) {
+                    ruler.setText(label);
+                    ruler.measure(most, any);
+                    tallest = Math.max(tallest, ruler.getMeasuredHeight());
+                }
+            }
+            return tallest;
+        }
+
         @Override
         protected void onMeasure(int widthSpec, int heightSpec) {
             int width = MeasureSpec.getSize(widthSpec);
@@ -249,7 +277,7 @@ final class RecipeScreen implements Screen {
             int height = title.getMeasuredHeight();
             if (button.getVisibility() != GONE) {
                 button.measure(most, any);
-                height = oneRow(width) ? Math.max(height, button.getMeasuredHeight()) : height + below + button.getMeasuredHeight();
+                height = oneRow(width) ? Math.max(height, button.getMeasuredHeight()) : height + below + Math.max(tallest(width, most, any), button.getMeasuredHeight());
             }
             setMeasuredDimension(width, resolveSize(height, heightSpec));
         }
