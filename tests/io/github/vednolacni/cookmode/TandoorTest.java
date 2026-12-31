@@ -185,8 +185,12 @@ public final class TandoorTest {
     }
 
     static RecipeSource.SourceException refusal(TandoorSource tandoor, String recipe) {
+        return refusal(tandoor, recipe, 4);
+    }
+
+    static RecipeSource.SourceException refusal(TandoorSource tandoor, String recipe, double servings) {
         try {
-            shop(tandoor, recipe, 4, Collections.<Recipe.Ingredient>emptyList());
+            shop(tandoor, recipe, servings, Collections.<Recipe.Ingredient>emptyList());
             return null;
         } catch (RecipeSource.SourceException failed) {
             return failed;
@@ -228,7 +232,14 @@ public final class TandoorTest {
         assert shop(older, "8", 6, lines.subList(0, 1)).equals("jajce jajce sol mleko");
         assert asked().equals(Arrays.asList("GET /v15/api/recipe/8/", "GET /v15/api/server-settings/current/", "PUT /v15/api/recipe/8/shopping/")) : asked();
         assert bodies.equals(Collections.singletonList("PUT /v15/api/recipe/8/shopping/ {\"servings\":6,\"ingredients\":[22,23,27,31]}")) : bodies;
-        assert shop(older, "10", 0, none).equals("moka") && bodies.get(0).endsWith("{\"ingredients\":[21]}") : bodies;
+        // For that it divides by the recipe's own servings, so with none it fails, and by then the recipe is on the list with
+        // nothing under it. Such a recipe is not sent, however many servings are wanted.
+        for (double servings : new double[] {0, 3}) {
+            RecipeSource.SourceException none15 = refusal(older, "10", servings);
+            assert none15.kind == RecipeSource.SourceException.Kind.SERVER
+                && none15.getMessage().equals("Tandoor 1.5 cannot put a recipe saved with 0 servings on its shopping list. Give the recipe its servings in Tandoor.") : none15.getMessage();
+            assert asked().equals(Arrays.asList("GET /v15/api/recipe/10/", "GET /v15/api/server-settings/current/")) : asked();
+        }
 
         // A 2.x that says no version is no 1.5.x, and neither is one with a page in the version's place, nor one that something in front of it once answered for.
         assert shop(new TandoorSource(base + "/hand", "secret", new Http()), "8", 4, none).equals("moka jajce jajce sol mleko") && asked().get(3).equals("POST /hand" + entry) : asked();
@@ -525,6 +536,9 @@ public final class TandoorTest {
             send(exchange, 200, LASAGNE);
         } else if (path.equals("/api/recipe/10/")) {
             send(exchange, 200, UNSAID);
+        } else if (path.equals("/api/recipe/10/shopping/")) {
+            // It cannot divide by the recipe's 0 servings.
+            send(exchange, 500, "<h1>Server Error (500)</h1>");
         } else if (path.matches("/api/recipe/[0-9]+/shopping/") && "PUT".equals(exchange.getRequestMethod())) {
             exchange.sendResponseHeaders(204, -1);
             exchange.close();

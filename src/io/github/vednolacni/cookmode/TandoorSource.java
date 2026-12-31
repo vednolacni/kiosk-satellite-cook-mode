@@ -269,7 +269,9 @@ final class TandoorSource implements RecipeSource {
         if (version == null || version.isEmpty()) version();
         Map<String, Object> body = new LinkedHashMap<>();
         if (older) {
-            if (wanted > 0) body.put("servings", rounded(wanted, 1e4));
+            // It divides by the recipe's own servings, and by then it has put the recipe on the list with nothing under it.
+            if (own <= 0) throw new SourceException(SourceException.Kind.SERVER, "Tandoor 1.5 cannot put a recipe saved with 0 servings on its shopping list. Give the recipe its servings in Tandoor.");
+            body.put("servings", rounded(wanted, 1e4));
             body.put("ingredients", ids);
             send("PUT", "/api/recipe/" + number(recipeId) + "/shopping/", body);
         } else {
