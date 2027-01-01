@@ -12,13 +12,18 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -87,6 +92,7 @@ import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.annotation.LooperMode;
+import org.robolectric.shadows.ShadowAppTask;
 
 /**
  * The real views under Robolectric: built, laid out, drawn, and touched the way a finger touches them, through the
@@ -191,17 +197,38 @@ public final class ViewsTest {
             Shown shown = new Shown(spec, factory);
             overlays.put(key, shown);
             new Handler(Looper.getMainLooper()).post(() -> {
-                if (overlays.get(key) != shown) return;
+                if (noScreen || overlays.get(key) != shown) return;
                 shown.view = factory.create(activity, theme);
                 content.addView(shown.view, params(spec));
             });
         }
         @Override public void hideOverlay(String key) {
-            Shown shown = overlays.remove(key);
+            gone(content, overlays.remove(key));
+        }
+        private void gone(FrameLayout window, Shown shown) {
             if (shown != null && shown.view != null) {
-                content.removeView(shown.view);
+                window.removeView(shown.view);
                 shown.factory.onDestroy(shown.view);
             }
+        }
+        /** KS runs without its screen, as after Android closed it for its memory: only what is over other apps is built. */
+        boolean noScreen;
+        final Map<String, Shown> systemOverlays = new LinkedHashMap<>();
+        @Override public void showSystemOverlay(String key, OverlaySpec spec, OverlayFactory factory) {
+            Shown before = systemOverlays.get(key);
+            Shown shown = new Shown(spec, factory);
+            systemOverlays.put(key, shown);
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (systemOverlays.get(key) == shown) {
+                    shown.view = factory.create(activity, theme);
+                    otherApp.addView(shown.view, params(spec));
+                }
+                // KS says nothing of the order. Here the old one goes after the new one is there, and above the other way round.
+                gone(otherApp, before);
+            });
+        }
+        @Override public void hideSystemOverlay(String key) {
+            gone(otherApp, systemOverlays.remove(key));
         }
         @Override public void status(String message, boolean error) { status = message; statusError = error; }
         @Override public void publishSelect(String key, String name, String[] options, String state) { entities.put(key, state); }
@@ -217,6 +244,8 @@ public final class ViewsTest {
 
     private Activity activity;
     private FrameLayout content;
+    /** Another app in front of the kiosk, and what KS shows over it. */
+    private FrameLayout otherApp;
     private KsTheme theme;
     private Host host;
     private TestClock clock;
@@ -239,6 +268,7 @@ public final class ViewsTest {
         content = new FrameLayout(activity);
         content.setBackgroundColor(0xFF3A5A40);
         activity.setContentView(content);
+        otherApp = new FrameLayout(activity);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             String name = exchange.getRequestURI().getPath().replaceAll("\\D", "");
@@ -2868,8 +2898,10 @@ public final class ViewsTest {
     }
 
     private void layout(int width, int height) {
-        content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-        content.layout(0, 0, width, height);
+        for (View window : Arrays.asList(content, otherApp)) {
+            window.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            window.layout(0, 0, width, height);
+        }
     }
 
     /** The tablet is turned. The window lays its view out by itself too, so it has to know the new size. */
@@ -4559,6 +4591,146 @@ public final class ViewsTest {
         cutShort(dock, ownWords(s), "the dock");
     }
 
+    // The same card in a window over another app.
+
+    private View overApps() {
+        Shown shown = host.systemOverlays.get(Cook.DOCK);
+        assertNotNull("no card over other apps", shown);
+        assertNotNull(shown.view);
+        return shown.view;
+    }
+
+    private static void assertShows(View card, int seconds) {
+        String clock = Durations.clock(seconds);
+        assertNotNull("the card does not show " + clock, findText(card, text -> text.equals(clock)));
+    }
+
+    private static int ground(View card) {
+        return ((GradientDrawable) card.getBackground()).getColor().getDefaultColor();
+    }
+
+    /** The card as it looks over a video. */
+    private void shotOverVideo() {
+        byte[] still = food("1");
+        otherApp.setBackground(new BitmapDrawable(activity.getResources(), BitmapFactory.decodeByteArray(still, 0, still.length)));
+        shot(otherApp, "card");
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theCardOverAnotherAppCountsBesideTheKiosksOwnViews() {
+        begin("over-apps", true, settings("English"));
+        open();
+        cook.startTimer("Pasta", 600);
+        settle();
+        // The panel is open, behind that app.
+        View over = overApps();
+        assertNull(host.overlays.get(Cook.DOCK));
+        advance(5);
+        assertShows(over, 595);
+        shotOverVideo();
+        View dock = closeToDock();
+        assertNotSame(dock, over);
+        advance(5);
+        assertShows(dock, 590);
+        assertShows(over, 590);
+        // Opening takes the dashboard's card away, and the other one goes on.
+        open();
+        assertNull(host.overlays.get(Cook.DOCK));
+        advance(5);
+        assertSame(over, overApps());
+        assertShows(over, 585);
+        Shown shown = host.systemOverlays.get(Cook.DOCK);
+        KsTheme light = theme(false);
+        shown.factory.onThemeChanged(over, light);
+        assertEquals(light.color("surfaceContainerHigh"), ground(over));
+        // In another corner it is a new view, and the old one may go after that.
+        Map<String, Object> moved = settings("English");
+        moved.put("dockCorner", "Bottom left");
+        cook.configure(moved);
+        settle();
+        assertNotSame(over, overApps());
+        advance(5);
+        assertShows(overApps(), 580);
+    }
+
+    /** Over another app the card may be all there is of the kiosk, and its Stop leaves that app in front. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aRingingCardOverAnotherAppStopsWhereItIs() {
+        begin("over-apps-ringing", true, settings("English"));
+        host.noScreen = true;
+        ActivityManager.AppTask kiosk = task(new Intent(Intent.ACTION_MAIN));
+        tasks(kiosk);
+        cook.startTimer("Pasta", 60);
+        cook.startTimer("Stock", 1800);
+        settle();
+        View over = overApps();
+        assertFalse(over.getKeepScreenOn());
+        advance(10);
+        assertNotNull(findText(over, text -> text.equals(Durations.clock(50) + "  +1")));
+        advance(51);
+        assertEquals("the card is red", theme.color("error"), ground(over));
+        assertTrue("the screen stays on while it rings", over.getKeepScreenOn());
+        assertNotNull(findText(over, text -> text.equals(s.timeIsUp)));
+        shotOverVideo();
+        findText(over, text -> text.equals(s.stop)).performClick();
+        settle();
+        assertEquals("the card is back", theme.color("surfaceContainerHigh"), ground(over));
+        assertShows(over, 1800 - 61);
+        assertFalse(over.getKeepScreenOn());
+        assertFalse(Shadows.shadowOf(kiosk).hasMovedToFront());
+        assertNull(host.overlays.get(Cook.MAIN));
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aTapOverAnotherAppBringsTheKioskForward() {
+        tapOverAnotherApp("over-apps-tap");
+    }
+
+    @Test @Config(sdk = 27, qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aTapOverAnotherAppBringsTheKioskForwardOnAnOlderAndroid() {
+        tapOverAnotherApp("over-apps-tap-27");
+    }
+
+    private void tapOverAnotherApp(String shots) {
+        begin(shots, true, settings("English"));
+        cook.startTimer("Pasta", 600);
+        settle();
+        // Nothing to bring forward: no task, one that is none of the kiosk's screen, and one that has just ended. The panel then stays closed.
+        ActivityManager.AppTask other = task(new Intent("example.action.SET_UP"));
+        for (ActivityManager.AppTask[] tasks : new ActivityManager.AppTask[][] {{}, {other}, {ShadowAppTask.newInstance()}}) {
+            tasks(tasks);
+            overApps().performClick();
+            settle();
+            assertNull(host.overlays.get(Cook.MAIN));
+        }
+        // On the dashboard the kiosk is in front already.
+        ActivityManager.AppTask kiosk = task(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+        tasks(other, kiosk);
+        tap(host.overlays.get(Cook.DOCK).view);
+        assertNotNull(host.overlays.get(Cook.MAIN));
+        assertFalse(Shadows.shadowOf(kiosk).hasMovedToFront());
+        closeToDock();
+        overApps().performClick();
+        settle();
+        assertTrue(Shadows.shadowOf(kiosk).hasMovedToFront());
+        assertFalse(Shadows.shadowOf(other).hasMovedToFront());
+        assertNotNull(host.overlays.get(Cook.MAIN));
+        assertNull("a second screen of the kiosk", Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
+    /** One of the kiosk's own tasks, by what it was started with. */
+    private static ActivityManager.AppTask task(Intent started) {
+        ActivityManager.RecentTaskInfo info = new ActivityManager.RecentTaskInfo();
+        info.baseIntent = started;
+        ActivityManager.AppTask task = ShadowAppTask.newInstance();
+        Shadows.shadowOf(task).setTaskInfo(info);
+        return task;
+    }
+
+    private void tasks(ActivityManager.AppTask... tasks) {
+        Shadows.shadowOf((ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE)).setAppTasks(Arrays.asList(tasks));
+    }
+
     /** A timer left running in one recipe names that recipe while another is cooked, on the strip, in the sheet and in the dock. */
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
     public void aTimerFromAnotherRecipeNamesItsOwn() {
@@ -5229,11 +5401,15 @@ public final class ViewsTest {
 
 
     private void shot(String name) {
+        shot(content, name);
+    }
+
+    private void shot(View window, String name) {
         settle();
         File folder = new File(System.getProperty("screenshots"));
         folder.mkdirs();
-        Bitmap bitmap = Bitmap.createBitmap(content.getWidth(), content.getHeight(), Bitmap.Config.ARGB_8888);
-        content.draw(new Canvas(bitmap));
+        Bitmap bitmap = Bitmap.createBitmap(window.getWidth(), window.getHeight(), Bitmap.Config.ARGB_8888);
+        window.draw(new Canvas(bitmap));
         try (FileOutputStream out = new FileOutputStream(new File(folder, prefix + "-" + name + ".png"))) {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
         } catch (IOException failed) {

@@ -656,6 +656,7 @@ public final class KioskTimersTest {
         kiosk.session++;
         kiosk.pending = 0;
         kiosk.subscriptions.clear();
+        kiosk.systemOverlays.clear();
         kiosk.haUnsubscribe("");
         kiosk.waiting = null;
         Map<String, Object> with = new LinkedHashMap<>(values);
@@ -751,6 +752,7 @@ public final class KioskTimersTest {
             if (twice.contains(timer.label)) moved(timer.label);
             else if (unique) follow(timer);
         }
+        assert kiosk.systemOverlays.containsKey(Cook.DOCK) == !here.isEmpty() : "Over other apps the card is there for as long as a timer is, whoever's it is";
         if (unique) {
             for (String label : new ArrayList<>(seen.keySet())) {
                 if (here.contains(label)) continue;

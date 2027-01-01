@@ -9,7 +9,7 @@
 ### Cook from the kitchen tablet, one big step at a time.
 
 <p>
-<a href="https://github.com/jxlarrea/kiosk-satellite"><img src="https://img.shields.io/badge/Kiosk%20Satellite-2026.12.29%2B-41BDF5.svg" alt="Kiosk Satellite 2026.12.29 or newer"></a>
+<a href="https://github.com/jxlarrea/kiosk-satellite"><img src="https://img.shields.io/badge/Kiosk%20Satellite-2026.12.46%2B-41BDF5.svg" alt="Kiosk Satellite 2026.12.46 or newer"></a>
 <a href="https://github.com/vednolacni/kiosk-satellite-cook-mode/releases/latest"><img src="https://img.shields.io/github/v/release/vednolacni/kiosk-satellite-cook-mode?label=Release&color=e2702f" alt="The latest release"></a>
 <a href="https://kiosksatellite.com/plugins/cook-mode/"><img src="https://img.shields.io/badge/Community%20Plugins-listed-e2702f.svg" alt="Listed in Community Plugins"></a>
 <a href="https://github.com/vednolacni/kiosk-satellite-cook-mode/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/vednolacni/kiosk-satellite-cook-mode/ci.yml?branch=main&label=Build" alt="The state of the build"></a>
@@ -83,6 +83,7 @@ Also built in:
 - 🔊 **Read aloud**, by the tablet's voice or Home Assistant's.
 - 🏠 **Home Assistant.** Buttons that open the panel, sensors for the recipe, the step and the timers, and its to-do lists for the shopping.
 - 📖 **The cook log.** A finished meal can go to Tandoor's cook log, or make today the last made day in Mealie.
+- 📺 **Timers over other apps.** A video while it simmers? The timer card stays on top of it, and a tap leads back.
 - 💾 **It remembers** the step and the timers, over a closed panel and over a restart.
 - 💡 **The screen stays on** while you cook, and rests once you have left.
 - 🌍 **English, Slovenian, French and German.** [Add your language](CONTRIBUTING.md#adding-a-language).
@@ -101,7 +102,7 @@ All of it in more words:
 - **One big step at a time.** The text grows to fill the screen for a short step and shrinks for a long one, within the size you choose, with the steps around it fading away. Swipe in any direction or press Next. In Compass a swipe is Compass's, so there Next turns the step. Long imported steps split into paragraphs. Each step shows its own ingredients, with Mealie the ones linked to it in the recipe's editor, while AnyList links none. The list button opens all of them beside the step, to tick off as you go, and they stay open from step to step.
 - **Or every step on one page.** With **Show the steps** set to **All on one page**, the steps stand in a list beside the ingredients. A touch folds a step to its number once it is done, and another opens it again. **Next step** folds the one at hand, which alone has a colored number, and brings the next into view. On a screen too narrow for both, such as a smaller tablet standing up, the list button puts the ingredients in the steps' place, and each step says which of them it takes.
 - **Honest amounts.** The amounts the recipe app knows scale: Tandoor's, also inside the steps, Norish's ingredient list with each step's share of it, Mealie's with the lines each step names, and AnyList's, except a range or words. A number simply typed into a step stays as written, so with changed servings the step says for how many servings its words were written.
-- **Timers from the recipe's own words.** "Simmer for 10–15 minutes" shows the duration as a chip in the sentence: tap it and the timer runs. English, Slovenian, German and French durations are read whatever language you choose, and in the first three also numbers in words, such as "an hour and 20 minutes" or "pet minut". A range or a choice of two times runs the shorter one, the first moment to check. Anything unclear, such as a time of day, stays plain text, and so does a limit such as "up to 10 minutes". Several run at once, with pause, plus and minus one minute and an alarm that a touch anywhere stops. They keep running when you leave the recipe or close the panel, when a small card shows them over the dashboard and the screensaver. A black screensaver turns the screen off, so there the card shows only once a timer rings.
+- **Timers from the recipe's own words.** "Simmer for 10–15 minutes" shows the duration as a chip in the sentence: tap it and the timer runs. English, Slovenian, German and French durations are read whatever language you choose, and in the first three also numbers in words, such as "an hour and 20 minutes" or "pet minut". A range or a choice of two times runs the shorter one, the first moment to check. Anything unclear, such as a time of day, stays plain text, and so does a limit such as "up to 10 minutes". Several run at once, with pause, plus and minus one minute and an alarm that a touch anywhere stops. They keep running when you leave the recipe or close the panel, when a small card shows them over the dashboard and the screensaver. A black screensaver turns the screen off, so there the card shows only once a timer rings. Over another app, such as a video, it shows once you allow it: [Timers over other apps](https://github.com/vednolacni/kiosk-satellite-cook-mode#guides) under Guides says how.
 - **One list with the kiosk's timers, if you want it.** Kiosk Satellite has timers of its own, set by voice or shared by another kiosk. With **Use the kiosk's timers** on they show in Cook Mode, a timer started in a recipe is one of them, and the kiosk rings them all. [Timers by voice](https://github.com/vednolacni/kiosk-satellite-cook-mode#guides) under Guides says how to set it up.
 - **Read aloud.** The tablet's own voice, or Home Assistant's through the kiosk's announcements, which is how a kiosk gets a Slovenian voice, with no card over the step. Each step can read itself.
 - **A screen that stays on.** The screensaver holds back while a recipe is up, until nobody has touched the tablet for as long as you choose, so a forgotten recipe does not keep it on all night.
@@ -117,7 +118,7 @@ All of it in more words:
 
 ## Get started
 
-You need Kiosk Satellite **2026.12.29** or newer, and a Tandoor, Mealie (v2.3 or newer) or Norish server the tablet can reach, or an AnyList account.
+You need Kiosk Satellite **2026.12.46** or newer, and a Tandoor, Mealie (v2.3 or newer) or Norish server the tablet can reach, or an AnyList account.
 
 1. **Install it** from [Community Plugins](https://kiosksatellite.com/plugins/cook-mode/), or [open it in your kiosk's remote admin](https://kiosksatellite.com/redirect/plugin/?repository=vednolacni/kiosk-satellite-cook-mode). Nothing installs until you choose **Trust and install**.
 2. **Turn it on** in the Plugin Manager and open its page, on the kiosk or in the remote admin.
@@ -135,7 +136,7 @@ Cook Mode is also a view of Kiosk Satellite's own, beside Calendar and To-do, un
 With a place there, whatever opens Cook Mode slides to it:
 
 - its item in Quick Controls, a gesture that opens a plugin view, and a link, such as the navigation path of a card's tap action,
-- from Kiosk Satellite 2026.12.30 also the actions, such as **Open Cook Mode**, the cards and the timer card.
+- the actions, such as **Open Cook Mode**, the cards and the timer card.
 
 **So that the step stays up while you cook:** Compass goes back to its center once nobody has touched the screen for 5 minutes, also in the middle of a recipe. The timer card is there then, and a tap on it brings the step back. Put Cook Mode in the center, where it stays, or set **Return to center** to a longer time, or to 0 for never, under **Settings > Navigation > Compass options**.
 
@@ -150,7 +151,7 @@ How it differs from the panel:
 - A swipe belongs to Compass, so it does not change the step. **Next step** and the arrow do.
 - With the Kiosk Satellite look it stands on the ground of KS's own views. Warm kitchen keeps its colors.
 
-Without a place in Compass, the view's item, gesture and links open it over whatever is on the screen, and its close button goes back there. The actions, the cards and the timer card then open the panel, as they also do on Kiosk Satellite 2026.12.29 and for someone whose role may not open the view. The two never show at once: with the view on the screen, everything acts in it.
+Without a place in Compass, the view's item, gesture and links open it over whatever is on the screen, and its close button goes back there. The actions, the cards and the timer card then open the panel, as they also do for someone whose role may not open the view. The two never show at once: with the view on the screen, everything acts in it.
 
 On a kiosk with users, a role sees the view only with **Plugin views** on under **Settings > Users & Roles**. It is on for Admin and Household, and off for Restricted and Guest. The panel does not need it.
 
@@ -295,8 +296,9 @@ Opening one recipe can also say it is private and not shared with the token's us
 | | Sound stream | Which of the tablet's volumes it follows, Alarm or Media. |
 | | Ring for at most | The sound stops after this long, 1 to 10 minutes. The timer stays on the screen. |
 | | Test the timer sound | Rings for a few seconds and reports the volume, so a silent alarm shows before dinner. |
-| | Corner of the timer card | Where the small card sits while the panel is closed. |
+| | Corner of the timer card | Where the small card sits while the panel is closed, or another app is in front. |
 | | Timer card over everything | Also over the screensaver, except a black one until a timer rings, and over Quick Controls and the kiosk's camera views. |
+| | Timer card over other apps | On by default, and it shows once Kiosk Satellite may display over other apps. The guide to timers over other apps below says how. |
 | | Use the kiosk's timers | Off by default. One list with Kiosk Satellite's own timers, which the kiosk rings. The guide to timers by voice below says how to set it up. |
 | Read aloud | Voice | Off, Tablet voice or Home Assistant. |
 | | ESPHome node of this kiosk | Only if reading fails. The guide to reading aloud below says what it is. |
@@ -411,6 +413,24 @@ This is new in 0.9.0 and has yet to be tried on a tablet. If a timer on yours ri
 </details>
 
 <details>
+<summary><b>Timers over other apps</b>: the timer card on top of a video or any other app</summary>
+
+Once a timer runs you can leave Kiosk Satellite for another app, such as a video. The timer card stays on top of it and turns red with **Stop** when a timer rings. A tap on the card goes back to Kiosk Satellite, with Cook Mode open.
+
+**To set it up,** open Cook Mode's page in the Plugin Manager. Under **Required system permissions**, grant **Display over other apps**.
+
+**Good to know:**
+
+- The card is there for as long as there is a timer. It is where **Corner of the timer card** puts it, and **Timer card over other apps** turns it off.
+- In Lockdown Mode it does not show. Android's own Settings and some payment screens hide it too. The timer rings all the same.
+- A remote cannot reach the card. The **Stop the alarm** action works there as well, from a gesture or Home Assistant.
+- Cook Mode does not know which app is under the card.
+
+This has yet to be tried on a tablet. If the card does not show on yours, or a tap does not go back, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
+
+</details>
+
+<details>
 <summary><b>Reading aloud</b>: the tablet's voice or Home Assistant's</summary>
 
 The **Voice** that reads a step is the tablet's or Home Assistant's.
@@ -436,7 +456,7 @@ The **Install in Kiosk Satellite** button does the same in your kiosk's remote a
 
 **Updates:** Kiosk Satellite looks for a new release every 12 hours and then shows **New version** on Cook Mode's row in the Plugin Manager. The check for updates button there looks at once. Nothing installs until you have read what is new and chosen **Trust and update**, and your settings stay. A Cook Mode installed from a ZIP is not checked for updates, until you install it from GitHub as above. A ZIP cannot replace one installed from GitHub: uninstall that first, which also removes its settings.
 
-**An older Kiosk Satellite:** 2026.12.29 is needed since the view for Compass came, and 2026.12.22 since the cards for native dashboards. An older one refuses the update and keeps running the Cook Mode it has. It may only say **Unsupported plugin capability**, in its own language, and not which version it needs. Update Kiosk Satellite first, then Cook Mode.
+**An older Kiosk Satellite:** 2026.12.46 is needed since the timer card shows over other apps. An older one refuses the update and keeps running the Cook Mode it has. It may only say **Unsupported plugin capability**, in its own language, and not which version it needs. Update Kiosk Satellite first, then Cook Mode.
 
 </details>
 

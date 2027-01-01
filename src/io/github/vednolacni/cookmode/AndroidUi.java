@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.vednolacni.cookmode;
 
+import android.app.ActivityManager;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -60,6 +62,8 @@ class AndroidUi implements Ui {
     /** The header that viewContext last had. */
     private KsViewHeader headerSet;
     private DockView dock;
+    /** The dock in a window over other apps, which KS keeps beside the one on its own screen. */
+    private DockView overApps;
     private TabletVoice voice;
     private Locale voiceLocale;
     private boolean ticking;
@@ -183,13 +187,26 @@ class AndroidUi implements Ui {
     }
 
     @Override public OverlayFactory dock(Actions actions) {
+        return card(actions, false);
+    }
+
+    @Override public OverlayFactory dockOverApps(Actions actions) {
+        return card(actions, true);
+    }
+
+    private OverlayFactory card(Actions actions, boolean over) {
         return new OverlayFactory() {
             @Override public View create(Context from, KsTheme theme) {
                 context = from.getApplicationContext();
                 AndroidUi.this.actions = actions;
-                dock = new DockView(from, theme, actions);
+                DockView card = new DockView(from, theme, actions, () -> {
+                    // A panel that opens while the other app stays in front would only surprise someone later.
+                    if (!over || comeForward(from)) actions.openFromDock();
+                });
+                if (over) overApps = card;
+                else dock = card;
                 apply();
-                return dock;
+                return card;
             }
 
             @Override public void onThemeChanged(View shown, KsTheme theme) {
@@ -198,8 +215,29 @@ class AndroidUi implements Ui {
 
             @Override public void onDestroy(View shown) {
                 if (dock == shown) dock = null;
+                if (overApps == shown) overApps = null;
             }
         };
+    }
+
+    /**
+     * Brings the kiosk in front of the app that covers it, by the task it already runs in. Starting it anew would give one that
+     * is the tablet's home screen a second task, and two of its screens at once. False when it has no task, as after it was
+     * swiped away from the recent apps.
+     */
+    private static boolean comeForward(Context from) {
+        try {
+            ActivityManager manager = (ActivityManager) from.getSystemService(Context.ACTIVITY_SERVICE);
+            for (ActivityManager.AppTask task : manager.getAppTasks()) {
+                // The kiosk's screen starts as an app's main one, also as the home screen. What else it opens can leave a task behind.
+                if (!Intent.ACTION_MAIN.equals(task.getTaskInfo().baseIntent.getAction())) continue;
+                task.moveToFront();
+                return true;
+            }
+        } catch (RuntimeException gone) {
+            // Android throws for a task that has ended meanwhile.
+        }
+        return false;
     }
 
     @Override public long elapsed() {
@@ -238,6 +276,7 @@ class AndroidUi implements Ui {
         }
         showHeader();
         if (dock != null) dock.setKeepScreenOn(keepOn);
+        if (overApps != null) overApps.setKeepScreenOn(keepOn);
         showTimers();
     }
 
@@ -274,11 +313,12 @@ class AndroidUi implements Ui {
 
     /** The numbers in the views, again each second for as long as a timer exists and a view is up to show it. */
     private void showTimers() {
-        if (actions == null || (view == null && inView == null && dock == null)) return;
+        if (actions == null || (view == null && inView == null && dock == null && overApps == null)) return;
         List<Timers.Timer> timers = actions.timers();
         if (view != null) view.timers(timers);
         if (inView != null) inView.timers(timers);
         if (dock != null) dock.show(dockText, dockStrings, timers);
+        if (overApps != null) overApps.show(dockText, dockStrings, timers);
         if (!timers.isEmpty() && !ticking) {
             ticking = true;
             main.postDelayed(tick, TICK_MS);
@@ -377,6 +417,7 @@ class AndroidUi implements Ui {
             inView = null;
             viewContext = null;
             dock = null;
+            overApps = null;
         }));
     }
 

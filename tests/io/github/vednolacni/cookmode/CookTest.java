@@ -108,6 +108,28 @@ public final class CookTest {
             overlays.put(key, spec);
         }
         public void hideOverlay(String key) { overlays.remove(key); }
+        /** The overlays KS has for while another app is in front, which it keeps apart from its own. */
+        final Map<String, OverlaySpec> systemOverlays = new LinkedHashMap<>();
+        /** What builds the last of them, and how many times one was shown or taken away. */
+        OverlayFactory systemFactory;
+        int systemChanges;
+        /** What KS throws at such a change, or null when it takes it. */
+        Throwable systemRefused;
+        public void showSystemOverlay(String key, OverlaySpec spec, OverlayFactory factory) {
+            assert key.matches("[a-z][a-z0-9_]{0,39}") && factory != null;
+            systemChange();
+            systemOverlays.put(key, spec);
+            systemFactory = factory;
+        }
+        public void hideSystemOverlay(String key) {
+            systemChange();
+            systemOverlays.remove(key);
+        }
+        private void systemChange() {
+            if (systemRefused instanceof Error) throw (Error) systemRefused;
+            if (systemRefused != null) throw (RuntimeException) systemRefused;
+            systemChanges++;
+        }
         public void registerView(String key, PluginViewFactory factory) {
             if (!viewsOn) throw new UnsupportedOperationException("Plugin views are unavailable");
             assert key.matches("[a-z][a-z0-9_-]{0,39}") && factory != null;
@@ -206,6 +228,8 @@ public final class CookTest {
         final Map<Runnable, Long> tasks = new LinkedHashMap<>();
         public OverlayFactory main(Ui.Actions actions) { this.actions = actions; return (context, theme) -> null; }
         public OverlayFactory dock(Ui.Actions actions) { this.actions = actions; return (context, theme) -> null; }
+        final OverlayFactory overApps = (context, theme) -> null;
+        public OverlayFactory dockOverApps(Ui.Actions actions) { this.actions = actions; return overApps; }
         public PluginViewFactory view(Ui.Actions actions) { this.actions = actions; return (context, theme, viewContext) -> null; }
         /** What the kiosk view's header shows now, and how many times it changed. */
         KsViewHeader header;
@@ -426,6 +450,7 @@ public final class CookTest {
         closedOnItsWay();
         cookingFlow();
         timers();
+        overApps();
         screen();
         voice();
         commands();
@@ -2173,6 +2198,108 @@ public final class CookTest {
         assert !host.overlays.containsKey(Cook.DOCK);
     }
 
+    /** KS also has the card for while another app is in front, for as long as there is a timer. */
+    static void overApps() {
+        fresh(settings());
+        cooking();
+        cook.close();
+        assert host.overlays.containsKey(Cook.DOCK) && host.systemOverlays.isEmpty() : "Cooking alone is no reason to cover another app";
+        cook.startTimer("Sauce", 600);
+        OverlaySpec card = host.systemOverlays.get(Cook.DOCK);
+        assert card != null && "top-right".equals(card.anchor()) && card.width() == Cook.DOCK_WIDTH && card.height() == Cook.DOCK_HEIGHT && !card.focusable();
+        assert host.systemFactory == ui.overApps : "A tap on this one has to bring the kiosk to the front first";
+        // With the panel open it stays, since both can be behind that app, and it goes on naming the step. It is not made anew for that.
+        cook.openFromDock();
+        int id = cook.timers().get(0).id;
+        cook.pauseTimer(id);
+        assert !host.overlays.containsKey(Cook.DOCK) && host.systemOverlays.containsKey(Cook.DOCK) && "Pancakes · 1/2".equals(ui.dock) : ui.dock;
+        cook.next();
+        assert "Pancakes · 2/2".equals(ui.dock) && host.systemChanges == 1 : ui.dock + " " + host.systemChanges;
+        cook.cancelTimer(id);
+        assert host.systemOverlays.isEmpty() && host.systemChanges == 2;
+
+        // It is there while one rings, and goes with the last.
+        cook.startTimer("Tea", 60);
+        cook.startTimer("Rice", 600);
+        clock.minutes(1);
+        ui.run(Cook.DUE_CHECK_MS);
+        assert ui.alarm && host.systemOverlays.containsKey(Cook.DOCK);
+        cook.stopAlarm();
+        assert cook.timers().size() == 1 && host.systemOverlays.containsKey(Cook.DOCK) && host.systemChanges == 3;
+        clock.minutes(9);
+        ui.run(Cook.DUE_CHECK_MS);
+        cook.stopAlarm();
+        assert host.systemOverlays.isEmpty() && host.systemChanges == 4;
+
+        // The corner and the setting count at once.
+        cook.startTimer("Pasta", 600);
+        Map<String, Object> other = settings();
+        other.put("textSize", "Small");
+        cook.configure(other);
+        assert host.systemChanges == 5 : "Another setting changes nothing about it";
+        other.put("dockCorner", "Bottom left");
+        cook.configure(other);
+        assert "bottom-left".equals(host.systemOverlays.get(Cook.DOCK).anchor()) && host.systemChanges == 6;
+        other.put("dockOverApps", false);
+        cook.configure(other);
+        assert host.systemOverlays.isEmpty() && host.systemChanges == 7;
+        other.put("dockCorner", "Top left");
+        cook.configure(other);
+        cook.startTimer("Egg", 300);
+        assert host.systemOverlays.isEmpty() && host.systemChanges == 7 : "Off, KS is asked for nothing";
+        other.put("dockOverApps", true);
+        cook.configure(other);
+        assert "top-left".equals(host.systemOverlays.get(Cook.DOCK).anchor()) && host.systemChanges == 8;
+        // KS takes it away with the session, and the next one shows it again.
+        cook.stop();
+        host = new Host();
+        cook.start(host, other);
+        assert host.systemOverlays.isEmpty();
+        cook.startTimer("Egg", 300);
+        assert host.systemOverlays.containsKey(Cook.DOCK);
+
+        // When KS refuses it, all else goes on: the timer runs, rings and is saved, and the kiosk's own card shows. The next change asks again.
+        for (Throwable refusal : Arrays.asList(new IllegalStateException("Too many system overlay changes"), new UnsupportedOperationException("System overlays are unavailable"), new NoSuchMethodError("showSystemOverlay"))) {
+            fresh(settings());
+            cooking();
+            cook.close();
+            ui.run(Cook.SAVE_AFTER_MS);
+            host.systemRefused = refusal;
+            cook.startTimer("Sauce", 60);
+            assert host.systemOverlays.isEmpty() && host.overlays.containsKey(Cook.DOCK) && Double.valueOf(1).equals(host.entities.get("timers"));
+            assert ui.posted(Cook.DUE_CHECK_MS) && ui.posted(Cook.SAVE_AFTER_MS);
+            clock.minutes(1);
+            ui.run(Cook.DUE_CHECK_MS);
+            assert ui.alarm && Boolean.TRUE.equals(host.entities.get("timer_ringing"));
+            host.systemRefused = null;
+            cook.startTimer("Rice", 600);
+            assert host.systemOverlays.containsKey(Cook.DOCK);
+            // And when it refuses to take it away.
+            host.systemRefused = refusal;
+            for (Timers.Timer timer : cook.timers()) cook.cancelTimer(timer.id);
+            assert !ui.alarm && Double.valueOf(0).equals(host.entities.get("timers")) && host.systemOverlays.containsKey(Cook.DOCK);
+            host.systemRefused = null;
+            cook.execute("openCookMode");
+            cook.close();
+            assert host.systemOverlays.isEmpty();
+        }
+
+        // A tap on it is a touch, which opening is not by itself when the panel is open already, behind that app.
+        fresh(settings());
+        cooking();
+        cook.startTimer("Stock", 3 * 3600);
+        clock.minutes(20);
+        cook.openFromDock();
+        clock.minutes(70);
+        ui.run(90 * 60_000L);
+        assert ui.screenOn && ui.posted(20 * 60_000L) : "Twenty more minutes since the tap";
+        clock.minutes(20);
+        ui.run(20 * 60_000L);
+        assert !ui.screenOn;
+        cook.openFromDock();
+        assert ui.screenOn && ui.posted(90 * 60_000L) && host.overlays.keySet().equals(Collections.singleton(Cook.MAIN));
+    }
+
     static String nextTimer(int hour, int minute) {
         return (String) host.entities.get("next_timer");
     }
@@ -2548,7 +2675,7 @@ public final class CookTest {
         Cook newCook = new Cook(newUi, clock, newNet, settings -> source);
         newCook.start(again, values);
         assert newCook.timers().size() == 3 && !newCook.cooking();
-        assert again.overlays.containsKey(Cook.DOCK) : "The timers show at once, before the recipe has loaded";
+        assert again.overlays.containsKey(Cook.DOCK) && again.systemOverlays.containsKey(Cook.DOCK) : "The timers show at once, before the recipe has loaded";
         newNet.runAll();
         assert newCook.cooking() && newUi.model.page == Model.Page.STEP && newUi.model.pageNumber == 2 && newUi.model.servings == 5;
         assert "Pancakes · 2/2".equals(newUi.dock) : newUi.dock;

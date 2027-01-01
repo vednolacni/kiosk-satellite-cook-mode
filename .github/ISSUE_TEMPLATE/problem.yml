@@ -29,7 +29,7 @@ body:
     id: kiosk
     attributes:
       label: Kiosk Satellite version
-      placeholder: 2026.12.30
+      placeholder: 2026.12.46
   - type: dropdown
     id: app
     attributes:

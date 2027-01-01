@@ -77,6 +77,9 @@ public final class ManifestTest {
         }
         dashboard(manifest);
         views(manifest, cook, read(SOURCE + "AndroidUi.java"));
+        // KS lets only a plugin that declares it show over other apps, asks for the permission because of it, and refuses it before this release.
+        assert Json.list(manifest.get("capabilities")).contains("overlay.system") && cook.contains("host.showSystemOverlay(");
+        assert !older(Json.text(manifest.get("minAppVersion")), "2026.12.46") : manifest.get("minAppVersion");
         readme(Json.text(manifest.get("minAppVersion")));
         System.out.println("ManifestTest passed");
     }
@@ -88,7 +91,8 @@ public final class ManifestTest {
     static void readme(String oldest) throws Exception {
         String readme = read("README.md");
         assert Files.size(Paths.get("README.md")) <= 128 * 1024;
-        assert readme.contains("/badge/Kiosk%20Satellite-" + oldest + "%2B-") && readme.contains("Kiosk Satellite **" + oldest + "** or newer") : "The README names another oldest KS than " + oldest;
+        assert readme.contains("/badge/Kiosk%20Satellite-" + oldest + "%2B-") && readme.contains("Kiosk Satellite **" + oldest + "** or newer")
+            && readme.contains("**An older Kiosk Satellite:** " + oldest + " is needed") : "The README names another oldest KS than " + oldest;
         Matcher local = Pattern.compile("(?:src|srcset)=\"(?!https:)([^\"]+)\"|\\]\\((?!https:)([^)#]+)(?:#[^)]*)?\\)").matcher(readme);
         int files = 0;
         for (; local.find(); files++) {

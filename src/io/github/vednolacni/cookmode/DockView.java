@@ -13,8 +13,9 @@ import me.jxl.kiosk.plugins.KsTheme;
 
 /**
  * The small card that stays while the main view is closed: what is cooking and how long the timers have left, over the
- * dashboard and the screensaver. It keeps one size, so it never has to be measured again. A tap brings the main view back.
- * It always keeps Kiosk Satellite's colors, also under Warm kitchen, because it sits on KS's own dashboard.
+ * dashboard and the screensaver, and for the timers over other apps too. It keeps one size, so it never has to be measured
+ * again. A tap brings the main view back. It always keeps Kiosk Satellite's colors, also under Warm kitchen, because it sits
+ * on KS's own dashboard.
  */
 final class DockView extends LinearLayout {
     /** The time is read from across the kitchen, so it comes first and large. */
@@ -37,13 +38,13 @@ final class DockView extends LinearLayout {
     private Strings strings = Strings.ENGLISH;
     private List<Timers.Timer> timers = java.util.Collections.emptyList();
 
-    DockView(Context context, KsTheme theme, Ui.Actions actions) {
+    DockView(Context context, KsTheme theme, Ui.Actions actions, Runnable tap) {
         super(context);
         this.actions = actions;
         parts = new Parts(context, theme);
         setOrientation(HORIZONTAL);
         setGravity(android.view.Gravity.CENTER_VERTICAL);
-        Parts.onTap(this, actions::openFromDock);
+        Parts.onTap(this, tap);
         build();
         // The icon and colors come with the first showAll, so the card is never drawn without them.
         showAll();

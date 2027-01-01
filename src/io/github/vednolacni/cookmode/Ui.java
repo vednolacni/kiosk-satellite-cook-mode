@@ -102,6 +102,9 @@ interface Ui extends Awake.Scheduler {
     /** The small pill of timers and cooking state shown while the main view is closed. */
     OverlayFactory dock(Actions actions);
 
+    /** The same pill over another app, where a tap first brings the kiosk back to the front. */
+    OverlayFactory dockOverApps(Actions actions);
+
     /** Show this model in the main view: at once while it is up, else when KS builds it. Safe on any thread. */
     void render(Model model);
 

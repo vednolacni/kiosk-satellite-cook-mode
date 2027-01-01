@@ -169,6 +169,8 @@ final class Cook implements Ui.Actions {
     /** What the kiosk view's header last showed, so that only a change goes to KS. */
     private String headerShown = "";
     private boolean dockShown;
+    /** The corner in which KS has the dock that shows over other apps, or empty when it has none. */
+    private String overAppsAt = "";
     private Model.Page page = Model.Page.HOME;
     private long version;
     private String banner;
@@ -582,6 +584,7 @@ final class Cook implements Ui.Actions {
         viewShown = false;
         opening = Opening.NONE;
         dockShown = false;
+        overAppsAt = "";
         timers.clear();
     }
 
@@ -936,10 +939,32 @@ final class Cook implements Ui.Actions {
     /** The dock shows while the main view is closed and something is going on. */
     private void updateDock() {
         boolean want = !onScreen() && (timers.any() || cooking || resume != null);
-        ui.renderDock(cooking && recipe != null ? recipe.name + cookingProgress() : resume != null ? recipeName : "", strings);
+        ui.renderDock(dockLine(), strings);
         if (want && !dockShown) showDock(OverlaySpec.SLIDE);
         // On its way the panel can still be refused, so the dock stays until something is sure to open.
         else if (!want && dockShown && !onItsWay()) hideDockNow();
+        updateOverApps();
+    }
+
+    /**
+     * Over another app the dock is for the timers alone, and it is there with the panel open too, which is then behind that
+     * app. KS has it for as long as there is a timer, and shows it only while another app is in front and may be covered.
+     */
+    private void updateOverApps() {
+        String corner = settings.dockOverApps && timers.any() ? settings.dockCorner : "";
+        if (corner.equals(overAppsAt)) return;
+        try {
+            if (corner.isEmpty()) host.hideSystemOverlay(DOCK);
+            else host.showSystemOverlay(DOCK, OverlaySpec.at(corner).size(DOCK_WIDTH, DOCK_HEIGHT).inset(16).enter(OverlaySpec.FADE).exit(OverlaySpec.FADE), ui.dockOverApps(this));
+            overAppsAt = corner;
+        } catch (RuntimeException | LinkageError refused) {
+            // KS limits how often overlays show. The next change tries again, and the timers run on without it.
+        }
+    }
+
+    /** What the dock says is being cooked, or empty. */
+    private String dockLine() {
+        return cooking && recipe != null ? recipe.name + cookingProgress() : resume != null ? recipeName : "";
     }
 
     private void showDock(String enter) {
@@ -2394,6 +2419,9 @@ final class Cook implements Ui.Actions {
 
     @Override public synchronized void openFromDock() {
         if (host == null) return;
+        // A touch like any other, which opening alone does not count when the panel is open already, behind another app.
+        lastTouch = clock.millis();
+        idleExpired = false;
         if (linkOpen) {
             linkOpen = false;
             guardCommand("hideOverlayPage");
@@ -2553,6 +2581,8 @@ final class Cook implements Ui.Actions {
     private void render() {
         if (settings == null) return;
         ui.render(model());
+        // Over another app the dock shows with the panel open too, and names the step the panel is at.
+        ui.renderDock(dockLine(), strings);
         header();
     }
 

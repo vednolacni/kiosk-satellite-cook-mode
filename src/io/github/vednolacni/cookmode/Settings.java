@@ -66,6 +66,7 @@ final class Settings {
     final boolean splitSteps;
     final boolean swipeSteps;
     final boolean dockOnTop;
+    final boolean dockOverApps;
     /** One of the OverlaySpec corner anchors. */
     final String dockCorner;
 
@@ -137,6 +138,7 @@ final class Settings {
         splitSteps = !Boolean.FALSE.equals(values.get("splitSteps"));
         swipeSteps = !Boolean.FALSE.equals(values.get("swipeSteps"));
         dockOnTop = !Boolean.FALSE.equals(values.get("dockOnTop"));
+        dockOverApps = !Boolean.FALSE.equals(values.get("dockOverApps"));
         switch (text(values.get("dockCorner"))) {
             case "Top left": dockCorner = "top-left"; break;
             case "Bottom left": dockCorner = "bottom-left"; break;

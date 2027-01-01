@@ -5,7 +5,7 @@
   "version": "0.10.1",
   "apiVersion": 1,
   "minAndroidSdk": 26,
-  "minAppVersion": "2026.12.29",
+  "minAppVersion": "2026.12.46",
   "entryClass": "io.github.vednolacni.cookmode.CookModePlugin",
   "description": "A real cook mode for the kitchen tablet. Connects straight to your Tandoor, Norish or Mealie server, or an AnyList account: today's meal one tap away, every recipe to browse and search, pictures, one big step at a time or the whole recipe on one page, servings that rescale, the ingredients on your shopping list in one tap, timers from the recipe's own words, read-aloud, hands-free steps, and a screen that stays on while you cook. It is also a view for Compass, its cards put the meal plan, the recipe being cooked and the timers on a native dashboard, and its timers can share one list with the kiosk's own. In English, Slovenian, French and German. No Home Assistant integration needed.",
   "author": "vednolacni",
@@ -13,6 +13,7 @@
   "icon": "icon.png",
   "capabilities": [
     "overlay",
+    "overlay.system",
     "entities",
     "host.read",
     "host.control",
@@ -282,6 +283,14 @@
       "default": true,
       "group": "Timers",
       "description": "Also over the screensaver, except a black one until a timer rings, and over Quick Controls and the kiosk's camera views. Off, it sits with the dashboard."
+    },
+    {
+      "key": "dockOverApps",
+      "type": "boolean",
+      "title": "Timer card over other apps",
+      "default": true,
+      "group": "Timers",
+      "description": "While there is a timer, the card also shows over another app, such as a video. It turns red with Stop when one rings, and a tap on it goes back to Kiosk Satellite. It needs the Display over other apps permission, which you can grant on this page. Not in Lockdown Mode."
     },
     {
       "key": "kioskTimers",
