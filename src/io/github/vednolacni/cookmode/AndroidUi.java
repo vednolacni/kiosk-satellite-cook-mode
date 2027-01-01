@@ -226,16 +226,16 @@ class AndroidUi implements Ui {
      * swiped away from the recent apps.
      */
     private static boolean comeForward(Context from) {
-        try {
-            ActivityManager manager = (ActivityManager) from.getSystemService(Context.ACTIVITY_SERVICE);
-            for (ActivityManager.AppTask task : manager.getAppTasks()) {
+        ActivityManager manager = (ActivityManager) from.getSystemService(Context.ACTIVITY_SERVICE);
+        for (ActivityManager.AppTask task : manager.getAppTasks()) {
+            try {
                 // The kiosk's screen starts as an app's main one, also as the home screen. What else it opens can leave a task behind.
                 if (!Intent.ACTION_MAIN.equals(task.getTaskInfo().baseIntent.getAction())) continue;
                 task.moveToFront();
                 return true;
+            } catch (RuntimeException gone) {
+                // Android throws for a task that has ended meanwhile, and the kiosk's may come after it.
             }
-        } catch (RuntimeException gone) {
-            // Android throws for a task that has ended meanwhile.
         }
         return false;
     }

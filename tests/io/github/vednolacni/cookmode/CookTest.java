@@ -2254,9 +2254,8 @@ public final class CookTest {
         cook.stop();
         host = new Host();
         cook.start(host, other);
-        assert host.systemOverlays.isEmpty();
         cook.startTimer("Egg", 300);
-        assert host.systemOverlays.containsKey(Cook.DOCK);
+        assert host.systemOverlays.containsKey(Cook.DOCK) && host.systemChanges == 1;
 
         // When KS refuses it, all else goes on: the timer runs, rings and is saved, and the kiosk's own card shows. The next change asks again.
         for (Throwable refusal : Arrays.asList(new IllegalStateException("Too many system overlay changes"), new UnsupportedOperationException("System overlays are unavailable"), new NoSuchMethodError("showSystemOverlay"))) {
@@ -2282,6 +2281,16 @@ public final class CookTest {
             cook.execute("openCookMode");
             cook.close();
             assert host.systemOverlays.isEmpty();
+        }
+        // Without any change the next look at the timers asks again. Once the card is there, a look does nothing.
+        fresh(settings());
+        host.systemRefused = new IllegalStateException("At most eight overlay changes per second are supported");
+        cook.startTimer("Stock", 1800);
+        host.systemRefused = null;
+        assert host.systemOverlays.isEmpty();
+        for (int look = 0; look < 2; look++) {
+            ui.run(Cook.DUE_CHECK_MS);
+            assert host.systemOverlays.containsKey(Cook.DOCK) && host.systemChanges == 1;
         }
 
         // A tap on it is a touch, which opening is not by itself when the panel is open already, behind that app.

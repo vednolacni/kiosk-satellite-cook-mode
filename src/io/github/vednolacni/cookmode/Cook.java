@@ -958,7 +958,7 @@ final class Cook implements Ui.Actions {
             else host.showSystemOverlay(DOCK, OverlaySpec.at(corner).size(DOCK_WIDTH, DOCK_HEIGHT).inset(16).enter(OverlaySpec.FADE).exit(OverlaySpec.FADE), ui.dockOverApps(this));
             overAppsAt = corner;
         } catch (RuntimeException | LinkageError refused) {
-            // KS limits how often overlays show. The next change tries again, and the timers run on without it.
+            // KS limits how often overlays show. The next change or the next look at the timers tries again, and they run on without it.
         }
     }
 
@@ -2281,8 +2281,13 @@ final class Cook implements Ui.Actions {
             if (host == null) return;
             try {
                 followClock();
-                if (timers.due(clock.millis()).isEmpty()) postDue();
-                else rang();
+                if (timers.due(clock.millis()).isEmpty()) {
+                    postDue();
+                    // Shows the card over other apps now if KS refused it, and does nothing otherwise.
+                    updateOverApps();
+                } else {
+                    rang();
+                }
             } catch (RuntimeException sessionEnded) {
                 // KS revokes the host just before stop, and an exception here would end the app.
             }

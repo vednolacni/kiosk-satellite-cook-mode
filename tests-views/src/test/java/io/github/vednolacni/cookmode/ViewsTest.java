@@ -4697,7 +4697,8 @@ public final class ViewsTest {
         settle();
         // Nothing to bring forward: no task, one that is none of the kiosk's screen, and one that has just ended. The panel then stays closed.
         ActivityManager.AppTask other = task(new Intent("example.action.SET_UP"));
-        for (ActivityManager.AppTask[] tasks : new ActivityManager.AppTask[][] {{}, {other}, {ShadowAppTask.newInstance()}}) {
+        ActivityManager.AppTask ended = ShadowAppTask.newInstance();
+        for (ActivityManager.AppTask[] tasks : new ActivityManager.AppTask[][] {{}, {other}, {ended}}) {
             tasks(tasks);
             overApps().performClick();
             settle();
@@ -4705,7 +4706,7 @@ public final class ViewsTest {
         }
         // On the dashboard the kiosk is in front already.
         ActivityManager.AppTask kiosk = task(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
-        tasks(other, kiosk);
+        tasks(ended, other, kiosk);
         tap(host.overlays.get(Cook.DOCK).view);
         assertNotNull(host.overlays.get(Cook.MAIN));
         assertFalse(Shadows.shadowOf(kiosk).hasMovedToFront());
