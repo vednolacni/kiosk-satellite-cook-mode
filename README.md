@@ -467,7 +467,7 @@ Reports, translations and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUT
 <details>
 <summary><b>How it is built, tested and released</b></summary>
 
-The plugin is built from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). `sdk/` and `tools/` are the template's, unchanged except for the test list in `tools/test.py`. `sdk/` is the template's of December 2026, at its commit `4789aa4`, which has the views. `tools/` are the ones the plugin started from.
+The plugin is built from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). `sdk/` and `tools/` are the template's, unchanged except for the test list in `tools/test.py`. `sdk/` is the template's of January 2027, at its commit `bf88a65`, which has the overlays over other apps. `tools/` are the ones the plugin started from.
 
 | Path | What it holds |
 | --- | --- |
